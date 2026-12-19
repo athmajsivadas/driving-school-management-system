@@ -10,3 +10,7 @@ uploads/
 *.sqlite*
 .DS_Store
 Thumbs.db
+
+.next/
+*.tsbuildinfo
+next-env.d.ts

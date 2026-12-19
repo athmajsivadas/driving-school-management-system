@@ -1,0 +1,42 @@
+import { readFileSync } from "node:fs";
+import { Pool } from "pg";
+import { PGlite } from "@electric-sql/pglite";
+export const demo =
+  process.env.NODE_ENV === "development" && process.env.FIRSTGEAR_DEMO === "1";
+export const demoId = "00000000-0000-4000-8000-000000000001";
+export async function fixture() {
+  const db = new PGlite();
+  for (const path of ["migrations/001_core", "migrations/002_schedule", "seed"])
+    await db.exec(readFileSync("supabase/" + path + ".sql", "utf8"));
+  return db;
+}
+const state = globalThis as typeof globalThis & {
+  fgPool?: Pool;
+  fgDemo?: Promise<PGlite>;
+};
+export type Query = (
+  text: string,
+  args?: unknown[],
+) => Promise<{ rows: Record<string, any>[] }>;
+export async function transaction<T>(run: (q: Query) => Promise<T>) {
+  if (demo)
+    return (await (state.fgDemo ??= fixture())).transaction((tx) =>
+      run((s, p) => tx.query(s, p)),
+    );
+  if (!process.env.DATABASE_URL) throw Error("Missing database configuration");
+  const client = await (state.fgPool ??= new Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: 4,
+  })).connect();
+  try {
+    await client.query("BEGIN");
+    const result = await run((s, p) => client.query(s, p));
+    await client.query("COMMIT");
+    return result;
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+}
