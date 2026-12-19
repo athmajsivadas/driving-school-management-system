@@ -122,6 +122,30 @@ await assert.rejects(call("rto", slot(36)), /CONFLICT/);
 await run("update bookings set ends_at=now() where id=$1", [test.bookingId]);
 await call("result", { studentId, id: test.testId, result: "fail" });
 await assert.rejects(call("rto", slot(40)), /CONFLICT/);
+await run(
+  "insert into bookings(student_id,vehicle_id,status,kind,starts_at) values($1,$2,'completed','extra',clock_timestamp()+interval '1 second')",
+  [studentId, vehicleId],
+);
+const retest = await call("rto", slot(40));
+await run("update bookings set ends_at=now() where id=$1", [retest.bookingId]);
+await call("result", { studentId, id: retest.testId, result: "pass" });
+const passed = await call("profile", { studentId }, learner);
+assert.equal(passed.licence.stage, "Passed");
+assert.equal(passed.tests[0].attempt_number, 2);
+assert.ok(passed.notifications.some((text) => text.includes("review")));
+await assert.rejects(call("rto", slot(45)), /CONFLICT/);
+const expired = await call("start", { studentId }, learner);
+await run(
+  "update test_attempts set deadline=now()-interval '1 minute' where id=$1",
+  [expired.id],
+);
+const late = await call(
+  "submit",
+  { studentId, id: expired.id, answers },
+  learner,
+);
+assert.equal(late.score, 0);
+assert.ok(late.review.every((x) => x.choice === null));
 export { db, staff, call, run };
 if (!globalThis.window) await db.close();
 console.log("Postgres proposal checks passed");

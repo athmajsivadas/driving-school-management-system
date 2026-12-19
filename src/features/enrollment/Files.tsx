@@ -57,6 +57,9 @@ export function Files({
           body.set("studentId", studentId);
           void run(async () => {
             if (kind === "Signature") {
+              if (!profile.enrollments.length)
+                throw Error("Enroll before signing.");
+              body.set("enrollmentId", profile.enrollments[0].id);
               if (!drawn.current) throw Error("Sign inside the box first.");
               const blob = await new Promise<Blob | null>((resolve) =>
                 canvas.current!.toBlob(resolve),
@@ -67,6 +70,7 @@ export function Files({
             await api("documents", body);
             clear();
             form.reset();
+            choose(kinds[0]);
             reload();
           });
         }}

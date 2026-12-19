@@ -1,5 +1,11 @@
 "use client";
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  type ReactNode,
+} from "react";
 import { api } from "./client";
 export const panel =
   "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 text-slate-900";
@@ -67,7 +73,7 @@ export function useAction() {
 export function useData<T>(path: string) {
   const [entry, save] = useState<{ path: string; data?: T; error?: string }>(),
     [version, refresh] = useState(0);
-  const reload = () => refresh((n) => n + 1);
+  const reload = useCallback(() => refresh((n) => n + 1), []);
   useEffect(() => {
     let live = true;
     api<T>(path)

@@ -42,7 +42,9 @@ create table licences (
 );
 create table documents (
  id uuid primary key default gen_random_uuid(), created_at timestamptz default now(),
- student_id uuid not null references students(id), kind text not null, storage_path text unique not null, verified_at timestamptz
+ student_id uuid not null references students(id), kind text not null, storage_path text unique not null, verified_at timestamptz,
+ enrollment_id uuid references enrollments(id), submitted_by uuid not null references profiles(id),
+ check((kind='Signature')=(enrollment_id is not null))
 );
 create index on documents(student_id);
 -- Second phase after shared bookings, lesson_credits, instructors, notifications and request_log.
@@ -74,7 +76,7 @@ declare
  who text; sid uuid:=(body->>'studentId')::uuid; contact jsonb:=body->'contact';
  eid uuid; lid uuid; cid uuid:=(body->>'courseId')::uuid; bid uuid;
  c courses; e enquiries; l licences; r rto_tests; units int; result_data jsonb;
- fingerprint text:=md5(op||body::text); prior request_log;
+ fingerprint text:=encode(sha256(convert_to(op||body::text,'UTF8')),'hex'); prior request_log;
  start_time timestamptz:=(body->>'startsAt')::timestamptz;
  end_time timestamptz:=(body->>'endsAt')::timestamptz;
  local_day date:=(start_time at time zone 'Asia/Kolkata')::date;
@@ -196,7 +198,9 @@ begin
  select profile_id,'result:'||(body->>'id'),now(),case when body->>'result'='pass' then 'Please review your experience. Consider a Refresher lesson next.' else 'Book extra training before scheduling a retest.' end from students where id=sid and profile_id is not null;
  result_data:='true';
  when 'upload' then
- insert into documents(student_id,kind,storage_path) values(sid,body->>'kind',body->>'path') returning id into eid;
+ eid:=(body->>'enrollmentId')::uuid;
+ if body->>'kind'='Signature' and not exists(select 1 from enrollments where student_id=sid and id=eid) then raise exception 'INVALID'; end if;
+ insert into documents(student_id,kind,storage_path,enrollment_id,submitted_by) values(sid,body->>'kind',body->>'path',eid,actor) returning id into eid;
  result_data:=jsonb_build_object('id',eid);
  when 'verify' then
  update documents set verified_at=now() where student_id=sid and id=(body->>'id')::uuid;

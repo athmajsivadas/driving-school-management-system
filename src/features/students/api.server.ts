@@ -129,7 +129,16 @@ export function routes(backend: Backend) {
         const form = await request.formData();
         const studentId = id.parse(form.get("studentId")),
           kind = z.enum(kinds).parse(form.get("kind"));
-        await invoke("profile", { studentId });
+        const profile = (await invoke("profile", { studentId })) as {
+          enrollments: { id: string }[];
+        };
+        const enrollmentId =
+          kind === "Signature" ? id.parse(form.get("enrollmentId")) : null;
+        if (
+          enrollmentId &&
+          !profile.enrollments.some((x) => x.id === enrollmentId)
+        )
+          throw Error("INVALID");
         const file = form.get("file");
         if (!file || typeof file === "string" || file.size > 5 * 1024 * 1024)
           throw Error("INVALID");
@@ -160,7 +169,12 @@ export function routes(backend: Backend) {
           (upload.error as { error?: string }).error !== "Duplicate"
         )
           throw Error("FAILED");
-        data = await invoke("upload", { studentId, kind, path: objectPath });
+        data = await invoke("upload", {
+          studentId,
+          kind,
+          enrollmentId,
+          path: objectPath,
+        });
       } else if (request.method === "POST" && Object.hasOwn(post, path)) {
         const [op, schema] = post[path as keyof typeof post];
         const body = schema.parse(await request.json());

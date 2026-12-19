@@ -32,7 +32,18 @@ const { routes } = await import("./api.server.ts");
 const { db, staff, call, run } =
   await import("../enrollment/proposal.test.mjs");
 let actor = staff;
+const objects = new Map();
 const handle = routes({
+  privateFiles: {
+    upload: async (path, file) => {
+      objects.set(path, file);
+      return { error: null };
+    },
+    createSignedUrl: async (path, seconds) => ({
+      data: { signedUrl: "https://example.invalid/" + seconds },
+      error: null,
+    }),
+  },
   session: async () => actor,
   rpc: async (_, args) => {
     try {
@@ -87,6 +98,50 @@ await screen.findByText(/Score \d+ \/ 10/);
 await click("Documents");
 await screen.findByText("Private documents");
 cleanup();
+const upload = async (studentId, enrollmentId) => {
+  const form = new Map();
+  form.set("studentId", studentId);
+  form.set("enrollmentId", enrollmentId);
+  form.set("kind", "Signature");
+  form.set(
+    "file",
+    new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], {
+      type: "image/png",
+    }),
+  );
+  return handle({
+    url: "https://example.invalid/api/documents",
+    method: "POST",
+    headers: new Headers({ "Idempotency-Key": crypto.randomUUID() }),
+    formData: async () => form,
+  });
+};
+assert.equal(
+  (await upload(crypto.randomUUID(), receipt.enrollmentId)).status,
+  403,
+);
+assert.equal(
+  (await upload(receipt.studentId, crypto.randomUUID())).status,
+  422,
+);
+assert.equal(objects.size, 0);
+const signed = await upload(receipt.studentId, receipt.enrollmentId);
+assert.equal(signed.status, 200);
+assert.equal(objects.size, 1);
+const doc = (await signed.json()).data;
+const postDoc = async (action) =>
+  fetch("/api/documents/" + action, {
+    method: "POST",
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ id: doc.id, studentId: receipt.studentId }),
+  });
+assert.equal((await postDoc("verify")).status, 403);
+assert.equal(
+  (await (await postDoc("download")).json()).data.signedUrl,
+  "https://example.invalid/60",
+);
+actor = staff;
+assert.equal((await postDoc("verify")).status, 200);
 actor = null;
 assert.equal((await fetch("/api/enquiries")).status, 401);
 await db.close();
