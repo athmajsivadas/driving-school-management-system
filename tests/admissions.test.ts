@@ -200,3 +200,11 @@ test("document and signature payloads reserve multipart headroom",()=>{
  assert.ok(!allowedSize(4194305));
  assert.ok(!allowedSize(0));
 });
+
+import { stepPen } from "../src/features/enrollment/SignaturePad";
+test("keyboard drawing toggles ink, stays inside the pad and releases Tab",()=>{
+ const p=stepPen({x:715,y:120,down:false}," ")!;
+ assert.ok(p.down);
+ assert.equal(stepPen(p,"ArrowRight")?.x,719);
+ assert.equal(stepPen(p,"Tab"),null);
+});
