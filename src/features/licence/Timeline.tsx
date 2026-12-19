@@ -80,12 +80,12 @@ export function Timeline({
           }
         >
           <h3>
-            {t.daysRemaining === 0
+            {t.alert === "Expired"
               ? "Learner licence expired"
               : t.daysRemaining + " days until expiry"}
           </h3>
           <p>
-            Test window · {t.eligibleOn} to before {t.until}
+            Test window · {t.eligibleOn} through {t.until}
           </p>
         </div>
       )}

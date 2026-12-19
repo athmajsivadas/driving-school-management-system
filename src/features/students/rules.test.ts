@@ -13,6 +13,10 @@ test("calendar dates and Pune midnight", () => {
   assert.equal(timeline("2026-08-31", null, "2027-02-28").expiry, "2027-02-28");
   assert.equal(
     timeline("2027-01-01", "2027-06-01", "2027-06-01").eligible,
+    true,
+  );
+  assert.equal(
+    timeline("2027-01-01", null, "2027-07-02").eligible,
     false,
   );
 });

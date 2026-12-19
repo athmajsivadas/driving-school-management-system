@@ -25,6 +25,7 @@ const demoMigrations = [
   "20261219130006_replay",
   "20261219200001_category",
   "20261219200002_ll_reconcile",
+  "20261219200004_expiry",
 ];
 
 // Tests and demo mode build a temporary school in memory using PGlite and fictional records.
