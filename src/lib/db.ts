@@ -21,6 +21,7 @@ const demoMigrations = [
   "20261219130003_delivery",
   "20261219130004_integrity",
   "20261219130005_limits",
+  "20261219130006_replay",
 ];
 
 export async function fixture() {

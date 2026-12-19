@@ -42,3 +42,20 @@ test("shared signing limits reset each minute and isolate other API traffic",asy
    await assert.rejects(db.query("select * from firstgear_private.api_limits"),/permission denied/);
  }finally{await db.close()}
 });
+
+test("replay maintenance is opt-in and retired payment keys cannot be inserted again",async()=>{
+ const db=await fixture();
+ try{
+  await db.exec("insert into request_log select id,'old-key','hash','{}',now()-interval '60 days' from profiles limit 1");
+  const run=async()=> (await db.query<{n:number}>("select firstgear_private.compact_replays() n")).rows[0].n;
+  assert.equal(await run(),0);
+  await db.exec("set school.replay_days='1'");
+  await assert.rejects(run(),/at least 30/);
+  await db.exec("set school.replay_days='45'");
+  assert.equal(await run(),1);
+  assert.equal(await run(),0);
+  await assert.rejects(db.exec("insert into request_log select * from request_log"),/duplicate key/);
+  await db.exec("set role authenticated");
+  await assert.rejects(run(),/permission denied/);
+ }finally{await db.close()}
+});

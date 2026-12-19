@@ -61,3 +61,7 @@ Apply 20261219130004_integrity.sql after the previous migration. Reject invalid 
 Existing sites should review historical booking, enrollment and vehicle values before validating booking_state_known, booking_kind_known, enrollment_state_known and vehicle_state_known with ALTER TABLE ... VALIDATE CONSTRAINT. New and modified rows are checked immediately. Schedule index creation outside peak hours.
 
 Apply 20261219130005_limits.sql after the previous migration. Fixed-window counters shared across application instances. No raw tokens or addresses.
+
+Apply 20261219130006_replay.sql after the previous migration. Track retry storage age and compact only after an operator sets an explicit retention window.
+
+The database owner may schedule SELECT firstgear_private.compact_replays() after the school approves school.replay_days (minimum 30). Unset means no compaction. Each invocation removes at most 1,000 expired response bodies and replaces their hashes with a permanent conflict marker. This irreversibly ends successful replay for those keys. Never delete the keys. Old rows start aging on migration day. Monitor pg_total_relation_size('public.request_log') as keys still grow.

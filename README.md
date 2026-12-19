@@ -8,7 +8,7 @@ FirstGear needs a shared timetable for 10 instructors, 12 cars and 6 scooters. T
 
 Use Node 24. Run `npm ci` and then `npm run demo`. Open the printed localhost URL. This development-only mode uses an in-memory PGlite database with a fictional admin, three learners and 31 days of shifts. Restarting the process resets all data. Select a learner, date, time and vehicle, then book, move or cancel a lesson.
 
-For a new Supabase project, apply all SQL migrations in filename order through 20261219115028_rush. The tracked seed.sql contains fictional fixtures for local execution only. Never apply it to a hosted database. Set the approved course tax in FIRSTGEAR_COURSE_TAX_BPS (0–10000 basis points) or the school.course_tax_bps database setting before enrollment and set instructor hourly rates in Operations.
+For a new Supabase project, apply all SQL migrations in filename order through 20261219130006_replay. The tracked seed.sql contains fictional fixtures for local execution only. Never apply it to a hosted database. Set the approved course tax in FIRSTGEAR_COURSE_TAX_BPS (0–10000 basis points) or the school.course_tax_bps database setting before enrollment and set instructor hourly rates in Operations.
 
 Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY and server-only DATABASE_URL for the same project. The server needs a trusted Postgres connection for admissions, operations, trials and attendance. Practical scheduling and dashboards use authenticated Supabase RPCs. Keep FIRSTGEAR_DEMO off and run npm run dev. Only legacy bucket downloads require server-only SUPABASE_SERVICE_ROLE_KEY. Provision a matching profiles row for each Auth account.
 
@@ -26,7 +26,7 @@ After sign-in, admin, staff, instructor, learner and guardian accounts open /adm
 
 Use /students to record an enquiry, schedule a trial, enroll, manage licences and record attendance. Admins and assigned instructors can save drafts before a lesson ends and publish attendance afterward. Practical lessons use one reserved credit. An absence uses that credit without creating payroll. /operations manages billing, resources, payroll and reports. A breakdown replaces compatible future lesson vehicles where possible and leaves test vehicles for manual review.
 
-See [API contracts](docs/API_CONTRACTS.md) for scheduling and retries. After 012, apply 20261219111739_admissions and then 20261219115028_rush before starting this release.
+See [API contracts](docs/API_CONTRACTS.md) for scheduling and retries. After 012, apply 20261219111739_admissions and 20261219115028_rush, then all six 20261219130001–20261219130006 migrations in order before deploying this release. Verify policy numbers, odometers, service thresholds and dates in Fleet first. Missing compliance records block new bookings.
 
 ## Enquiries, documents and phone signing
 

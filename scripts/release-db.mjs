@@ -27,6 +27,7 @@ const steps = [
   ["20261219130003_delivery", "to_regclass('public.notifications_pending_due')"],
   ["20261219130004_integrity", "to_regclass('public.booking_student_interval')"],
   ["20261219130005_limits", "to_regclass('firstgear_private.api_limits')"],
+  ["20261219130006_replay", "to_regclass('public.request_log_age')"],
 ];
 
 const preflight = `
@@ -79,6 +80,15 @@ begin
  perform trial_course_id from bookings limit 0;
  perform hourly_rate_paise from instructors limit 0;
  perform ops from vehicles limit 0;
+ perform recorded_at from request_log limit 0;
+ perform claim_id,retry_at,attempts,failed_at from notifications limit 0;
+ if not exists(select from pg_class where oid=to_regclass('firstgear_private.api_limits') and relrowsecurity)
+    or to_regprocedure('public.vehicle_eligible(jsonb,timestamptz)') is null
+    or to_regprocedure('firstgear_private.compact_replays()') is null
+    or to_regclass('public.waitlist_expiry') is null
+    or to_regclass('public.booking_student_interval') is null then
+   raise exception 'Review migrations incomplete';
+ end if;
  perform booking_id from vehicle_usage limit 0;
 end $check$;`;
 
@@ -104,7 +114,7 @@ if (mode === "sql") {
   process.stdout.write(
     "begin;\n" +
       sql +
-      "\ncommit;\nselect 'FirstGear rush verified' as result;\n",
+      "\ncommit;\nselect 'FirstGear review migrations verified' as result;\n",
   );
 } else if (mode === "apply" || mode === "check") {
   const db = new Client({
@@ -120,7 +130,7 @@ if (mode === "sql") {
     await db.query("begin");
     await db.query(mode === "apply" ? sql : preflight + verify);
     await db.query("commit");
-    console.log("Verified FirstGear through 20261219115028_rush.");
+    console.log("Verified FirstGear through 20261219130006_replay.");
   } catch (error) {
     await db.query("rollback").catch(() => {});
     console.error(
