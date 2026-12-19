@@ -46,6 +46,7 @@ test("private vehicle papers require verification and restrict vehicle eligibili
  const {id}=await run(input);
  await assert.rejects(run({action:"download",paper:id},other));
  await run({action:"verify",paper:id});
+ assert.equal((await db.query<any>("select vehicle_eligible(vehicle_type,ops,now()) ok from vehicles where id=$1",[vehicle])).rows[0].ok,false);
  assert.equal((await db.query<{d:string}>("select ops->>'paperLimit' d from vehicles where id=$1",[vehicle])).rows[0].d,input.expires);
  }finally{await db.close()}
 });

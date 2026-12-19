@@ -174,11 +174,11 @@ export async function execute(
     async saveVehicle(input) {
       const { id, registration, vehicleType, status, reviewed, ...meta } = input;
       if(id){
-        const current=await one("select vehicle_type from vehicles where id=$1",id);
+        const current=await one("select vehicle_type,ops from vehicles where id=$1",id);
         const affected=await impacted(id);
         if(affected.length && JSON.stringify(reviewed)!==JSON.stringify(affected.map(b=>b.id)))throw Error("INVALID_INPUT");
         for(const b of affected){
-          const valid=await one("select vehicle_eligible($1::text,$2::jsonb,$3::timestamptz) ok",vehicleType,JSON.stringify(meta),b.starts_at);
+          const valid=await one("select vehicle_eligible($1::text,$2::jsonb,$3::timestamptz) ok",vehicleType,JSON.stringify({...meta,paperLimit:current.ops?.paperLimit}),b.starts_at);
           if(status==="available" && current.vehicle_type===vehicleType && valid.ok)continue;
           if(b.kind==="rto" || +new Date(b.starts_at)<=Date.now())throw Error("VEHICLE_UNAVAILABLE");
           const spare=(await rows(`select id,registration from vehicles v where id<>$1 and vehicle_type=$2 and status='available'
@@ -377,9 +377,9 @@ export async function execute(
             select $3,$4,$5,v.id,a,z,'extra' from t cross join vehicles v
             where v.vehicle_type=$6 and v.id<>$7 and v.status='available' and vehicle_eligible(v.vehicle_type,v.ops,a)
             and a>=now() and (a at time zone 'Asia/Kolkata')::time>='06:00' and z<=date_trunc('day',a,'Asia/Kolkata')+interval '20 hours'
-            and exists(select from shifts where instructor_id=$5 and starts_at<=a and ends_at>=z)
-            and not exists(select from leaves where instructor_id=$5 and starts_at<z and ends_at>a)
-            and not exists(select from bookings where status='confirmed' and (student_id=$3 or instructor_id=$5 or vehicle_id=v.id) and occupied_from<z and ends_at>a)
+            and exists(select from shifts where instructor_id=$5 and starts_at<=a-pickup_buffer($3,$6) and ends_at>=z)
+            and not exists(select from leaves where instructor_id=$5 and starts_at<z and ends_at>a-pickup_buffer($3,$6))
+            and not exists(select from bookings where status='confirmed' and (student_id=$3 or instructor_id=$5 or vehicle_id=v.id) and occupied_from<z and ends_at>a-pickup_buffer($3,$6))
             order by registration limit 1 returning id`,start,b.duration-input.minutes,b.student_id,b.enrollment_id,b.instructor_id,b.vehicle_type,b.vehicle_id);
           continuation=next.id;
         }

@@ -57,6 +57,8 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  requireAccess(office);
  const id=uuid.parse(body.paper);
  const p=await one("select vehicle,kind from firstgear_private.papers where id=$1 and verified_by is null",id);
+ await one(`select id from firstgear_private.papers p where id=$1 and not exists(
+ select from bookings where vehicle_id=p.vehicle and status='confirmed' and ends_at>now() and (starts_at at time zone 'Asia/Kolkata')::date>p.expires)`,id);
  await q("update firstgear_private.papers set archived=true where vehicle=$1 and kind=$2 and verified_by is not null",[p.vehicle,p.kind]);
  await q("update firstgear_private.papers set verified_by=$2 where id=$1",[id,actor]);
  return one("update vehicles set ops=ops where id=$1 returning id",p.vehicle);
