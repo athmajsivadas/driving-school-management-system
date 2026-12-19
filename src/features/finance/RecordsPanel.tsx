@@ -58,6 +58,7 @@ export function Desk({token,role}:{token:string;role:string}){
  <p>Refund in rupees and select payout method. For full unpaid credit or void, enter 0. A void requires no previous payments.</p>
  {form("Post correction","correct",{invoice:"@invoices",kind:"refund|credit|void",amount:"text",method:"cash|upi|card",reason:"text"})}
  {data.notes?.map(n=><p key={n.id}>{n.label}</p>)}</>}
+{office&&form("Schedule two equal instalments (course invoices)","plan",{invoice:"@invoices",first:"date",final:"date"})}
 {/* forms */}
  </details>
 }

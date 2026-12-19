@@ -108,6 +108,14 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  }
  return one("insert into firstgear_private.corrections(invoice_id,kind,amount,method,reason,actor) values($1,$2,$3,$4,$5,$6) returning id",id,kind,amount,kind==="refund"?label.parse(body.method):null,label.parse(body.reason),actor);
  }
+ if(action==="plan"){
+ requireAccess(office);
+ return one("insert into firstgear_private.plans select id,$2,$3,$4 from firstgear_private.bills where id=$1 and not is_extra and correction is null returning invoice_id",uuid.parse(body.invoice),z.iso.date().parse(body.first),z.iso.date().parse(body.final),actor);
+ }
+ if(action==="balance"){
+ requireAccess(office);
+ return {data:(await one("select exists(select from firstgear_private.dues,firstgear_private.business where student_id=$1 and identity_data->>'warn'='yes') warn",uuid.parse(body.student))).warn};
+ }
  // actions
  requireAccess(action==="read");
  const view:Record<string,unknown>={};
@@ -135,6 +143,7 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  view.invoices=await rows("select i.id,s.name||' / '||coalesce(series_number,'FG-'||invoice_number) label from firstgear_private.bills i join enrollments e on e.id=i.enrollment_id join students s on s.id=e.student_id where correction is null");
  view.notes=await rows("select c.id,coalesce(series_number,'FG-'||invoice_number)||' / '||c.kind||' / INR '||round(c.amount/100.0,2)||' / '||reason label from firstgear_private.corrections c join invoices i on i.id=c.invoice_id");
  }
+
  // views
  return view;
 }

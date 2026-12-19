@@ -113,3 +113,20 @@ test("refunds serialize, paid bills cannot be voided, full credit preserves orig
  assert.equal((await db.query("select * from invoices where items<>'[]'")).rows.length,1);
  }finally{await db.close()}
 });
+
+test("instalments allocate odd paise once and warn only authorized staff",async()=>{
+ const {db,run,other}=await setup();
+ try{
+ await run(identity);
+ const invoice=(await run({...bill,course:(await run({action:"read"}) as any).courses[0].id})).id;
+ const req={action:"plan",invoice,first:"2026-01-01",final:"2026-01-10"};
+ await assert.rejects(run({...req,final:req.first}));
+ await run(req);
+ const dues=(await db.query<any>("select * from firstgear_private.dues where id=$1",[invoice])).rows;
+ assert.equal(dues.length,2);
+ assert.equal(Number(dues[0].amount)+Number(dues[1].amount),Number(dues[0].total));
+ const check={action:"balance",student:dues[0].student_id};
+ assert.equal((await run(check)).data,true);
+ await assert.rejects(run(check,other));
+ }finally{await db.close()}
+});

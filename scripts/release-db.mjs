@@ -42,6 +42,7 @@ const steps = [
   ["20261219200013_identity", "to_regclass('firstgear_private.business')"],
   ["20261219200014_series", "to_regclass('firstgear_private.series')"],
   ["20261219200015_corrections", "to_regclass('firstgear_private.corrections')"],
+  ["20261219200016_dues", "to_regclass('firstgear_private.dues')"],
 ];
 
 const preflight = `

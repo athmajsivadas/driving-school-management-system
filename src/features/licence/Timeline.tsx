@@ -220,6 +220,7 @@ export function Timeline({
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             void run(async () => {
+              if(await api<boolean>("desk",{action:"balance",student:studentId})&&!window.confirm("Outstanding balance. Continue with the RTO booking?"))return;
               await api("rto-tests", {
                 licenceId: l.id,
                 vehicleId: f.get("vehicle"),
