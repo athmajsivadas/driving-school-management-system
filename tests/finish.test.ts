@@ -45,3 +45,12 @@ test("interruption decisions require owner and valid minutes",()=>{
  assert.ok(!schemas.interruption.safeParse({...data,minutes:-1}).success);
  assert.equal(permitted("staff","interruption"),false);
 });
+
+test("pickup travel is learner specific and bounded",async()=>{
+ const db=await fixture();
+ try{
+ await db.exec("update students set pickup_location='Demo',pickup_minutes=35");
+ assert.deepEqual((await db.query("select extract(epoch from pickup_buffer(id,'car'))::int car,extract(epoch from pickup_buffer(id,'scooter'))::int scooter from students limit 1")).rows,[{car:2100,scooter:0}]);
+ await assert.rejects(db.exec("update students set pickup_minutes=121"),/check constraint/);
+ }finally{await db.close()}
+});

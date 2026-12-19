@@ -69,6 +69,7 @@ export function Intake(props: Props) {
             guardianPhone: s.guardianPhone ?? "",
             email: s.email ?? "",
             address: s.address ?? "",
+            pickupMinutes: String(s.pickupMinutes ?? ""),
             pickupLocation: s.pickupLocation ?? "",
             emergencyContact: s.emergencyContact ?? "",
           }
