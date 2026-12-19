@@ -10,8 +10,8 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
   const db = await fixture();
   const run = <T>(fn: (q: Query) => Promise<T>) =>
     db.transaction((tx) => fn((s, p) => tx.query(s, p)));
-  const book = (path: string, input: object) =>
-    run((q) => schedule(q, demoId, path, input, crypto.randomUUID()));
+  const book = (path: string, input: object, key: string = crypto.randomUUID()) =>
+    run((q) => schedule(q, demoId, path, input, key));
   const action = async (op: string, body: object) =>
     (
       await db.query<{ v: any }>("select school_action($1,$2,$3,$4) v", [
@@ -46,7 +46,10 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
     const date = day(2);
     const options = await book("availability", { ...trial, date });
     const slot = JSON.parse(JSON.stringify(options.slots[0]));
-    const original = await book("bookings", { ...trial, ...slot });
+    const trialKey = crypto.randomUUID();
+    const original = await book("bookings", { ...trial, ...slot }, trialKey);
+    assert.equal((await book("bookings", { ...trial, ...slot },trialKey)).bookingId,original.bookingId);
+    assert.equal((await db.query("select id from lesson_credits where booking_id=$1",[original.bookingId])).rows.length,0);
     const cancelled = await book("bookings/" + original.bookingId + "/cancel", {
       kind: "trial",
     });

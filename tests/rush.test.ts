@@ -24,12 +24,12 @@ test("learner rush preferences, opening alerts, pickup, cover and extra rates", 
         crypto.randomUUID(),
       ),
     );
-  const call = async (path: string, payload = {}) =>
+  const call = async (path: string, payload = {}, key:string=crypto.randomUUID()) =>
     (
       await db.query<{ v: any }>("select firstgear_schedule($1,$2,$3) v", [
         path,
         JSON.stringify(payload),
-        crypto.randomUUID(),
+        key,
       ])
     ).rows[0].v;
   try {
@@ -73,7 +73,10 @@ test("learner rush preferences, opening alerts, pickup, cover and extra rates", 
       call("waitlist", { ...body, enrollmentId: crypto.randomUUID() }),
       /FORBIDDEN/,
     );
-    assert.equal((await call("waitlist", body)).watching, true);
+    const watchKey=crypto.randomUUID();
+    assert.equal((await call("waitlist", body,watchKey)).watching, true);
+    assert.equal((await call("waitlist", body,watchKey)).watching, true);
+    assert.equal((await call("schedule")).enrollments[0].credits,20);
     assert.equal((await call("schedule")).watches.length, 1);
     assert.match(
       JSON.stringify((await db.query("select firstgear_notices()")).rows),

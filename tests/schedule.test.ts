@@ -180,16 +180,30 @@ for (const engine of ["sql", "typescript"])
         const key = crypto.randomUUID();
         const { bookingId } = await run("bookings", req, key);
         assert.equal((await run("bookings", req, key)).bookingId, bookingId);
-        assert.ok((await db.query("select id from notifications")).rows.length);
+        const checkReservation = async (id?:string) => {
+          const reserved = await db.query("select booking_id from lesson_credits where state='reserved' and enrollment_id=$1",[enrollmentId]);
+          assert.deepEqual(reserved.rows, id ? [{booking_id:id}] : []);
+          const notices = await db.query("select event_key from notifications where recipient_id=$1 and event_key like 'lesson:%'",[demoId]);
+          assert.deepEqual(notices.rows, id ? [{event_key:"lesson:"+id}] : []);
+        };
+        await checkReservation(bookingId);
+        await assert.rejects(run("bookings", {...req,startsAt:slots.at(-1).startsAt}, key),
+          (e:any)=>e.code==="KEY_REUSED" || e.message==="KEY_REUSED");
         const path = "bookings/" + bookingId;
         await assert.rejects(
           run(path + "/move", { ...req, startsAt: new Date(0).toISOString() }),
         );
+        await checkReservation(bookingId);
+        const moveKey=crypto.randomUUID();
+        const moveBody=JSON.parse(JSON.stringify({ ...slots.at(-1), enrollmentId }));
         const moved = await run(
           path + "/move",
-          JSON.parse(JSON.stringify({ ...slots.at(-1), enrollmentId })),
+          moveBody, moveKey,
         );
         const movedId = moved.bookingId ?? bookingId;
+        // Compare the JSON contract. pg returns Date objects on first execution.
+        assert.deepEqual(await run(path+"/move",moveBody,moveKey), JSON.parse(JSON.stringify(moved)));
+        await checkReservation(movedId);
         const cancel = "bookings/" + movedId + "/cancel";
         const result =
           engine === "sql"
@@ -217,6 +231,7 @@ for (const engine of ["sql", "typescript"])
               })();
         assert.equal(result.creditConsumed, false);
         assert.equal(result.availableCredits, credits);
+        await checkReservation();
       } finally {
         await db.close();
       }

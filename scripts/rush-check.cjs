@@ -112,9 +112,9 @@ insert into lesson_credits(enrollment_id) select id from enrollments cross join 
     await clients[1].query("reset role");
     await raceExtras(clients.slice(0, 2), ids[loser].id);
     await clients[0].query("begin");
-    await clients[0].query("lock table bookings in exclusive mode");
+    await clients[0].query("lock table bookings in share row exclusive mode");
     const started=performance.now();
-    const waiting=clients[1].query("begin; lock table bookings in exclusive mode; commit");
+    const waiting=clients[1].query("begin; lock table bookings in share row exclusive mode; commit");
     await new Promise(resolve=>setTimeout(resolve,100));
     await clients[0].query("commit");
     await waiting;
