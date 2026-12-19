@@ -44,7 +44,10 @@ test("reception registers a car, owner updates insurance and learner is denied",
     await assert.rejects(save(learner, car), /FORBIDDEN/);
     await save(staff, car);
     const get = async () => {
-      const data = await run((q) => overview(q, staff));
+      const data = await run((q) => overview((sql,params) => {
+        assert.doesNotMatch(sql,/\b(?:instructors|shifts|leaves)\b/i);
+        return q(sql,params);
+      }, staff));
       assert.ok(data.role === "staff");
       const vehicle = data.vehicles.find(
         (v) => v.registration === car.registration,
