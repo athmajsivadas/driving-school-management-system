@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 test("HTTPS SQL function with simulated Supabase identity", async () => {
   const db = await fixture();
   try {
-    await db.exec(
-      `create role anon;create role authenticated;create schema auth;create function auth.uid() returns uuid language sql as $$select '${demoId}'::uuid$$;`,
-    );
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+      demoId,
+    ]);
     await db.exec(readFileSync("supabase/migrations/003_https.sql", "utf8"));
     const call = async (path: string, payload = {}, key = "key") =>
       (
