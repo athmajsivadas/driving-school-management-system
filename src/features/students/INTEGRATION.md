@@ -1,17 +1,19 @@
-# FirstGear learner integration
+# FirstGear admissions and learner integration
 
-Tested as isolated features against the planning commit f125c47. No shared app, migration files or credential setup were present. All SQL here is a proposal for Athmaj to reconcile. Do not run it directly against an existing school project.
+Based on Athmaj's planner a2007fd. Use Node 24 and the committed lockfile. Run npm ci then npm run demo and open /students. The shared root planner is at /. In-memory demo data resets on restart. Never enter real identity data.
 
-## App shell
+## Routes and dependencies
 
-- Mount `Admissions` from students/Admissions.tsx for staff. Supply the shared trial slot picker, lesson booking action and optional enrollment receipt callback. The trial picker returns an available slot without reserving it. Admissions submits it to POST /api/bookings with kind trial. Staff track trial stages manually until booking events are wired.
-- Mount `Dashboard` from student-dashboard/Dashboard.tsx with the session-linked student ID, staff false and shared booking action. Staff use the same profile from Admissions.
-- Mount `LinkedProgress` from training/Training.tsx for each authorized guardian link and for assigned instructors. Do not give guardians the full profile. Mount `Attendance` keyed by booking ID on the instructor screen. Supply absence handling from scheduling. Completion posts to /api/bookings/{id}/complete. That transaction must persist assessments, actual minutes and attendance including theory and simulator sessions. It owns credit consumption and payroll handoff.
-- Use existing layout and UI primitives once available. Current controls use Tailwind, Lucide and Recharts. Verify narrow phone and desktop layouts after integration.
+- /students opens staff admissions. Save an enquiry, review course terms and enroll. From the student profile, Book lesson calls the shared availability and practical booking APIs. The shared planner currently supports practical bookings only. Staff can record a trial request but scheduling is pending.
+- /students/{studentId} opens the learner dashboard. /students/{studentId}/progress serves linked guardians and assigned instructors. Production requires sign-in through / and a matching profile. Demo requests run as the fictional admin. Role controls are enforced by school_action, not the page URL.
+- src/features/students/backend.ts uses the shared transaction helper, demo actor and Supabase bearer session. The SQL extension loads once per in-memory fixture. For a separate, empty Supabase project coordinate with Athmaj to apply 001_core and 002_schedule first, followed by src/features/enrollment/proposal.sql and src/features/examinations/proposal.sql as one transaction. Never run the original pre-core table definitions again.
+- For private documents, review enrollment/storage.proposal.sql and existing storage policies. The optional server-only SUPABASE_SERVICE_ROLE_KEY must stay out of Git. Uploads are disabled in demo. The signature is attached to the newest enrollment. Reconcile orphan objects if metadata writes fail.
+- Awaiting shared reserve_rto(actor UUID, student UUID, vehicle UUID, start timestamptz, end timestamptz) returning a booking UUID in the same transaction. Until then appointments return 503. Mount Attendance in the instructor screen once booking completion and absence handling are available. Anwin's optional payments adapter returns paidPaise and outstandingPaise.
+- School quiz target defaults to 80% via the school.readiness Postgres setting. Timed attempts expire after 10 minutes. Licence alerts are in-app. No external messages are sent.
 
-## Authenticated routes
+## Verification
 
-Bind `routes(backend)` in students/api.server.ts to thin handlers for these paths only. Never install it as a global catch-all. Use the team's verified server session for session(request) and return the profile UUID or null. Bind rpc to the team's server-only privileged Supabase client. Never expose privileged keys to the browser. Bind privateFiles to storage.from("firstgear-private") with upsert disabled. Anwin supplies payments(actor, studentId) returning paidPaise and outstandingPaise. Missing finance displays unavailable.
+Run npm test, npm run typecheck, npm run build, node --import tsx --test src/features/students/*.test.ts and node src/features/enrollment/proposal.test.mjs. The separate screens.test.mjs uses jsdom and Testing Library React in isolated tooling, with simulated storage and session.
 
 | HTTP method | Paths under /api |
 | --- | --- |
@@ -20,22 +22,3 @@ Bind `routes(backend)` in students/api.server.ts to thin handlers for these path
 | POST | documents (multipart), documents/download, documents/verify, examinations/start, examinations/submit |
 
 POST requires Idempotency-Key. Reuse the same key and body when retrying an uncertain write. Enrollment accepts enquiryId and courseId, with optional quantity and expectedPaise. It returns studentId, enrollmentId and availableCredits. The query parameter is never trusted for identity. JSON uses camelCase.
-
-## Database coordination
-
-1. Reconcile enrollment/proposal.sql through the second phase marker after profiles. Keep one definition per table. Review student to auth profile mapping and guardian link provisioning with the lead.
-2. Shared dependencies are bookings, instructors, notifications, lesson_credits and request_log. Confirm state names (available, completed, scheduled, confirmed, reserved), role strings (admin, staff, instructor, learner, guardian), text request keys, and uniqueness per actor/key. Confirm course credit issuance happens only once in enrollment. The database adapter reserve_rto(actor UUID, student UUID, vehicle UUID, start timestamptz, end timestamptz) must return a booking UUID within the caller transaction or raise a shared conflict. It must validate availability, vehicle compatibility and school hours.
-3. Merge the remaining proposal and examinations/proposal.sql. Validate server role grants and restrictive RLS using separate Supabase accounts. Review enrollment/storage.proposal.sql separately for a new private bucket. Set request size limits at ingress. Retain private files only as needed and reconcile orphan objects if a metadata write fails. The canvas captures a signature for the newest enrollment, not a signed PDF.
-4. Readiness uses a school target of 80% by default, configurable with the Postgres setting school.readiness. Tests run for ten minutes. Late submissions score zero. The LL expiry day is treated as expired and a conflicting earlier recorded date takes precedence. Dashboard alerts are in-app. No external messages or government API calls are sent.
-
-## Reproduction
-
-Run in an isolated copy of src with Node 20, TypeScript 5, React 19, React DOM, Zod 4, Lucide React, Recharts 3, tsx, PGlite 0.6, jsdom 26 and Testing Library React. These are test versions only. The repository has no package scripts yet.
-
-```sh
-node --import tsx --test src/features/students/rules.test.ts
-node src/features/enrollment/proposal.test.mjs
-node --import tsx src/features/students/screens.test.mjs
-```
-
-The DOM test runs the SQL suite first. Fixtures simulate the session, storage and RTO booking in memory. They do not demonstrate live Supabase policies, real reservation concurrency, payroll, payment accuracy or device rendering.

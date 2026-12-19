@@ -4,14 +4,15 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const db = new PGlite();
 const sql = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
-const [before, after] = sql("./proposal.sql").split("-- Second phase");
+const [extra, after] = sql("./proposal.sql").split("-- Second phase");
 await db.exec(
   `
 create role anon;create role authenticated;create role service_role bypassrls;
-create table profiles(id uuid primary key,role text);
+
 ` +
-    before +
+    sql("../../../supabase/migrations/001_core.sql")+extra +
     `
+alter table profiles alter column display_name set default 'Test';
 create table instructors(id uuid,profile_id uuid);
 create table bookings(id uuid primary key default gen_random_uuid(),student_id uuid,enrollment_id uuid,instructor_id uuid,vehicle_id uuid,kind text,status text, starts_at timestamptz,ends_at timestamptz);
 create table lesson_credits(enrollment_id uuid,state text,source text);
@@ -29,7 +30,7 @@ const staff = uuid(),
   vehicleId = uuid();
 const run = async (s, args = []) => (await db.query(s, args)).rows[0];
 await run(
-  "insert into profiles values($1,'staff'),($2,'guardian'),($3,'learner')",
+  "insert into profiles(id,role) values($1,'staff'),($2,'guardian'),($3,'learner')",
   [staff, guardian, learner],
 );
 const call = async (op, body = {}, actor = staff, key = uuid()) =>

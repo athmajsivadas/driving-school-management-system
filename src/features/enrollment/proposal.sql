@@ -1,41 +1,4 @@
--- Proposal only. Apply once after profiles, before booking FKs, with the lead.
-create table students (
- id uuid primary key default gen_random_uuid(), created_at timestamptz default now(),
- profile_id uuid unique references profiles(id), name text not null, phone text not null,
- email text, address text, pickup_location text, emergency_contact text,
- has_ll boolean not null, has_dl boolean not null, status text not null default 'prospect'
-);
-create table guardian_links (
- guardian_id uuid references profiles(id), student_id uuid references students(id),
- created_at timestamptz default now(), primary key(guardian_id,student_id)
-);
-create table courses (
- id uuid primary key default gen_random_uuid(), created_at timestamptz default now(),
- name text unique not null, vehicle_type text not null, price_paise int not null check(price_paise>0),
- duration_minutes int not null check(duration_minutes>0), practical_count int not null check(practical_count>0),
- simulator_count int not null default 0, includes_licence boolean not null,
- per_lesson boolean not null, benefits text not null
-);
-insert into courses(name,vehicle_type,price_paise,duration_minutes,practical_count,simulator_count,includes_licence,per_lesson,benefits) values
-('Two-Wheeler','scooter',350000,30,10,0,false,false,'Road signs class'),
-('Car Learner','car',750000,45,20,4,false,false,'Home pickup and theory classes'),
-('Car + Licence','car',1050000,45,20,4,true,false,'Pickup, theory, licence forms, RTO booking and school test car'),
-('Refresher','car',70000,60,1,0,false,true,'Driving licence required');
-create table enquiries (
- id uuid primary key default gen_random_uuid(), created_at timestamptz default now(),
- student_id uuid not null references students(id), course_id uuid not null references courses(id),
- source text not null, vehicle text not null, timing text, notes text, trial boolean,
- status text not null, follow_up_at timestamptz, converted_at timestamptz
-);
-create index on enquiries(student_id);
-create index on enquiries(follow_up_at);
-create table enrollments (
- id uuid primary key default gen_random_uuid(), created_at timestamptz default now(),
- student_id uuid not null references students(id), enquiry_id uuid unique not null references enquiries(id),
- course_id uuid not null references courses(id), price_paise int not null, duration_minutes int not null,
- practical_count int not null, simulator_count int not null, terms jsonb not null, status text default 'active'
-);
-create index on enrollments(student_id);
+-- Apply after migrations 001 and 002 together with examinations/proposal.sql.
 create table licences (
  id uuid primary key default gen_random_uuid(), created_at timestamptz default now(),
  student_id uuid unique not null references students(id), issued_on date, expires_on date, stage text not null
@@ -105,7 +68,7 @@ begin
  if not exists(select 1 from students where id=sid) then raise exception 'MISSING'; end if;
  return jsonb_build_object(
  'student',(select to_jsonb(s) from students s where id=sid),
- 'enrollments',(select coalesce(jsonb_agg(to_jsonb(n)||jsonb_build_object('availableCredits',(select count(*) from lesson_credits where enrollment_id=n.id and state='available')) order by created_at desc),'[]') from enrollments n where student_id=sid),
+ 'enrollments',(select coalesce(jsonb_agg(to_jsonb(n)||jsonb_build_object('terms',coalesce(nullif(n.terms,'{}'::jsonb),(select to_jsonb(cat) from courses cat where cat.id=n.course_id)),'availableCredits',(select count(*) from lesson_credits where enrollment_id=n.id and state='available')) order by created_at desc),'[]') from enrollments n where student_id=sid),
  'lessons',(select coalesce(jsonb_agg(jsonb_build_object('id',b.id,'enrollmentId',b.enrollment_id,'kind',b.kind,'startsAt',b.starts_at,'endsAt',b.ends_at,'status',b.status,'vehicleId',b.vehicle_id,
  'assessments',(select coalesce(jsonb_agg(jsonb_build_object('skill',a.skill,'rating',a.rating,'notes',a.notes)),'[]') from assessments a where a.booking_id=b.id)) order by starts_at desc),'[]') from bookings b where b.student_id=sid),
  'documents',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'kind',kind,'verifiedAt',verified_at) order by created_at desc),'[]') from documents where student_id=sid),
@@ -130,7 +93,7 @@ begin
  eid:=(body->>'id')::uuid;
  if eid is not null then
  select * into e from enquiries where id=eid for update;
- if not found or e.converted_at is not null or sid is distinct from e.student_id then raise exception 'CONFLICT'; end if;
+ if not found or lower(e.status)='converted' or e.converted_at is not null or sid is distinct from e.student_id then raise exception 'CONFLICT'; end if;
  end if;
  if not exists(select 1 from courses where id=cid and vehicle_type=body->>'vehicle') then raise exception 'INVALID'; end if;
  if sid is null then

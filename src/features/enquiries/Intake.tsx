@@ -31,7 +31,12 @@ export function Intake(props: Props) {
     [units, quantity] = useState(1);
   const { run, busy, notice } = useAction();
   if (!data) return state;
-  const { students, courses, enquiries, licences } = data;
+  const { students, courses, licences } = data;
+  const enquiries = data.enquiries.map((e) =>
+    e.status.toLowerCase() === "converted"
+      ? { ...e, status: "Converted" as const }
+      : e,
+  );
   const rows = listing
     ? students.map((s) => ({ ...s, lead: undefined }))
     : enquiries.flatMap((lead) => {
@@ -50,7 +55,15 @@ export function Intake(props: Props) {
       followUpAt: null,
       ...lead,
       studentId: s?.id,
-      contact: s ?? blank,
+      contact: s
+        ? {
+            ...s,
+            email: s.email ?? "",
+            address: s.address ?? "",
+            pickupLocation: s.pickupLocation ?? "",
+            emergencyContact: s.emergencyContact ?? "",
+          }
+        : blank,
       status: lead && lead.status !== "Converted" ? lead.status : "New",
     });
     go(0);

@@ -7,6 +7,7 @@ import { api } from "./client";
 import { button, useAction } from "./ui";
 export type TrialSlot = Parameters<typeof trialRequest>[2];
 type Props = {
+  version?: number;
   selectTrial: (
     studentId: string,
     courseId: string,
@@ -15,7 +16,7 @@ type Props = {
   enrolled?: (receipt: Receipt) => void;
 };
 // Mount inside the shared staff shell. selectTrial opens the lead's slot picker.
-export function Admissions({ selectTrial, book, enrolled }: Props) {
+export function Admissions({ selectTrial, book, enrolled, version }: Props) {
   const [student, open] = useState<string>();
   const { run, notice } = useAction();
   if (student)
@@ -24,7 +25,7 @@ export function Admissions({ selectTrial, book, enrolled }: Props) {
         <button className={button} onClick={() => open(undefined)}>
           Back to admissions
         </button>
-        <Dashboard studentId={student} staff book={book} />
+        <Dashboard key={version} studentId={student} staff book={book} />
       </>
     );
   return (

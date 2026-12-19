@@ -76,7 +76,7 @@ await click("Enroll student");
 await waitFor(() => assert.equal(receipt?.availableCredits, 20));
 cleanup();
 const learner = crypto.randomUUID();
-await run("insert into profiles values($1,'learner')", [learner]);
+await run("insert into profiles(id,role) values($1,'learner')", [learner]);
 await run("update students set profile_id=$1 where id=$2", [
   learner,
   receipt.studentId,

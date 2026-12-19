@@ -58,6 +58,14 @@ const errors: Record<string, [number, string]> = {
   SLOT_CONFLICT: [409, "Choose another time."],
   VEHICLE_UNAVAILABLE: [409, "Choose an available practice vehicle."],
   TEST_TOO_EARLY: [422, "Wait 30 days from licence issue."],
+  STORAGE_DISABLED: [
+    503,
+    "Private storage is unavailable. No document was saved.",
+  ],
+  RESERVATION_DISABLED: [
+    503,
+    "RTO reservations are awaiting the shared planner adapter.",
+  ],
   FAILED: [500, "Could not save or load data. Please retry."],
 };
 function camel(value: unknown): unknown {

@@ -55,19 +55,27 @@ export const local = (instant: string) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
+let bearer: string | undefined;
+export function setBearer(value: string | undefined) {
+  bearer = value;
+}
 export async function api<T>(
   path: string,
   body?: unknown,
   key = crypto.randomUUID() as string,
 ): Promise<T> {
   const form = body instanceof FormData;
+  const auth: Record<string, string> = bearer
+    ? { Authorization: "Bearer " + bearer }
+    : {};
   const res = await fetch(
     "/api/" + path,
     body === undefined
-      ? { cache: "no-store" }
+      ? { cache: "no-store", headers: auth }
       : {
           method: "POST",
           headers: {
+            ...auth,
             "Idempotency-Key": key,
             ...(form ? {} : { "Content-Type": "application/json" }),
           },
