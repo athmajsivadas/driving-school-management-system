@@ -2,25 +2,27 @@ import { demo, demoId, transaction } from "../../lib/db";
 import { createClient } from "@supabase/supabase-js";
 import { Issue, schedule } from "./service";
 import { ZodError } from "zod";
+export async function verifiedActor(req: Request) {
+  let actor = demoId;
+  if (!demo) {
+    const token = req.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
+    if (!token) throw new Issue(401, "AUTH", "Sign in to continue.");
+    const client = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    );
+    const {
+      data: { user },
+    } = await client.auth.getUser(token);
+    if (!user) throw new Issue(401, "AUTH", "Sign in again.");
+    actor = user.id;
+  }
+  return actor;
+}
 export async function route(req: Request) {
   try {
     const url = new URL(req.url);
-    let actor = demoId;
-    if (!demo) {
-      const token = req.headers
-        .get("Authorization")
-        ?.match(/^Bearer (.+)$/)?.[1];
-      if (!token) throw new Issue(401, "AUTH", "Sign in to continue.");
-      const client = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-      );
-      const {
-        data: { user },
-      } = await client.auth.getUser(token);
-      if (!user) throw new Issue(401, "AUTH", "Sign in again.");
-      actor = user.id;
-    }
+    const actor = await verifiedActor(req);
     const input =
       req.method === "GET"
         ? Object.fromEntries(url.searchParams)

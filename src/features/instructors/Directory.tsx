@@ -31,7 +31,7 @@ export function Directory({data,send,now,reservations,lessons}:Props){
  <Input name="preferences" label="Preferences" optional value={p?.preferences}/>
  {(['car','scooter'] as const).map(t=><label key={t}><input type="checkbox" name="type" value={t} defaultChecked={p?.qualifications.includes(t)}/> Qualified for {t}</label>)}
  <label><input type="checkbox" name="active" defaultChecked={p?.active??true}/> Active</label></Submit>
- {p&&<><p>{money(p.hourlyRatePaise)} / hour · {assigned.filter(l=>l.status==='completed').reduce((a,l)=>a+(l.actualMinutes??0),0)} minutes taught</p>
+ {p&&<><p>{p.hourlyRatePaise==null?"Rate unset":money(p.hourlyRatePaise)} / hour · {assigned.filter(l=>l.status==='completed').reduce((a,l)=>a+(l.actualMinutes??0),0)} minutes taught</p>
  <details><summary>Assigned lessons ({assigned.length})</summary>{assigned.map(l=><p key={l.startsAt}>{l.student} · {l.startsAt} – {l.endsAt} · {l.status}</p>)}</details>
  <h3 className="font-semibold">Weekly availability · IST</h3>
  <Submit label="Add shifts" run={(f,k)=>send('shifts',{instructorId:id,from:str(f,'from'),weekdays:f.getAll('day').map(Number),start:str(f,'start'),end:str(f,'end')},k)}>

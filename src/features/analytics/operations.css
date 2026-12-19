@@ -1,0 +1,40 @@
+.operations main {
+  max-width: 1280px;
+  padding-top: 20px;
+}
+.operations :is(input, select, button) {
+  min-height: 44px;
+}
+.operations input[type="checkbox"] {
+  display: inline-block;
+  vertical-align: middle;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0 6px 0 0;
+  accent-color: #f97316;
+}
+.operations label {
+  margin-top: 8px;
+}
+.operations article {
+  overflow-wrap: anywhere;
+}
+.operations main strong {
+  display: inline;
+  font-size: inherit;
+  letter-spacing: normal;
+}
+.operations nav button {
+  padding-inline: 16px;
+}
+.operations :is(button, a, input, select):focus-visible {
+  outline: 3px solid #f97316;
+  outline-offset: 2px;
+}
+@media print {
+  .operations header,
+  .operations nav {
+    display: none;
+  }
+}

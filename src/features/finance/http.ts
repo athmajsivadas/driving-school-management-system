@@ -1,0 +1,59 @@
+import { verifiedActor } from "../bookings/http";
+import { Issue } from "../bookings/service";
+import { demo, transaction } from "../../lib/db";
+import { handler, schemas, type Action } from "./api.server";
+import { execute, prepareDemo, queries } from "./database";
+import { overview } from "./overview";
+export async function operations(req: Request, action: string, id?: string) {
+  try {
+    const actor = await verifiedActor(req);
+    if (action !== "overview" && !Object.hasOwn(schemas, action))
+      return Response.json(
+        { error: { code: "NOT_FOUND", message: "Unknown operation." } },
+        { status: 404 },
+      );
+    return await transaction(async (q) => {
+      const role = (
+        await queries(q).rows("select role from profiles where id=$1", actor)
+      )[0]?.role;
+      if (!role) throw Error("FORBIDDEN");
+      const session = { id: actor, role };
+      if (demo) await prepareDemo(q);
+      if (action === "overview")
+        return Response.json(
+          { data: await overview(q, session) },
+          { headers: { "Cache-Control": "private, no-store" } },
+        );
+      const response = await handler(
+        {
+          session: async () => session,
+          execute: (a, i, b, k) => execute(q, session, a, i, b, k),
+        },
+        action as Action,
+      )(req, id);
+      // The shared transaction must roll back even when the handler maps an exception to HTTP.
+      if (!response.ok) throw response;
+      return response;
+    });
+  } catch (e) {
+    if (e instanceof Response) return e;
+    if (e instanceof Issue)
+      return Response.json(
+        { error: { code: e.code, message: e.message } },
+        { status: e.status },
+      );
+    const forbidden =
+      e instanceof Error && ["FORBIDDEN", "NOT_FOUND"].includes(e.message);
+    return Response.json(
+      {
+        error: {
+          code: forbidden ? "FORBIDDEN" : "DATABASE",
+          message: forbidden
+            ? "Operations access denied."
+            : "Operations unavailable. Check database setup.",
+        },
+      },
+      { status: forbidden ? 403 : 500 },
+    );
+  }
+}

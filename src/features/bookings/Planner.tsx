@@ -1,4 +1,6 @@
 "use client";
+import dynamic from "next/dynamic";
+const Operations = dynamic(() => import("../analytics/Operations"));
 import { useState, useEffect } from "react";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -46,7 +48,13 @@ type Schedule = {
   }[];
   lessons: Lesson[];
 };
-export default function Planner({ demo }: { demo: boolean }) {
+export default function Planner({
+  demo,
+  operations = false,
+}: {
+  demo: boolean;
+  operations?: boolean;
+}) {
   const [token, setToken] = useState(demo ? "demo" : "");
   const [data, setData] = useState<Schedule>();
   const [date, setDate] = useState(day(1));
@@ -90,7 +98,7 @@ export default function Planner({ demo }: { demo: boolean }) {
   }
   useEffect(() => {
     let live = true;
-    if (token)
+    if (token && !operations)
       call("schedule")
         .then((d: Schedule) => {
           if (live) {
@@ -157,6 +165,15 @@ export default function Planner({ demo }: { demo: boolean }) {
       setBusy(false);
     }
   }
+  if (operations && token)
+    return (
+      <Operations
+        key={token}
+        token={token}
+        demo={demo}
+        logout={() => void auth?.signOut()}
+      />
+    );
   const times = [...new Set(slots?.map((s) => s.startsAt))];
   return (
     <>
@@ -168,6 +185,7 @@ export default function Planner({ demo }: { demo: boolean }) {
         <span>
           {demo ? "Local demo · Fictional data" : data?.profile.display_name}
         </span>
+        {token && <a href="/operations">Operations</a>}
         {token && !demo && (
           <button aria-label="Sign out" onClick={() => auth?.signOut()}>
             <LogOut size={16} />

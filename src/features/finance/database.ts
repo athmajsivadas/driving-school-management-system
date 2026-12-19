@@ -1,0 +1,411 @@
+import { readFileSync } from "node:fs";
+import type { Query } from "../../lib/db";
+import { demo } from "../../lib/db";
+import type { Transaction, Store } from "../instructors/service.server";
+import type { Roster } from "../instructors/resources";
+import { report, type Incident, type Result } from "../vehicles/incidents";
+import { once, permitted } from "./commands";
+import { validatePayment, type Invoice } from "./ledger";
+import type { Session, Action } from "./api.server";
+import { service } from "../instructors/service.server";
+
+export async function prepareDemo(q: Query) {
+  if ((await q("select to_regclass('public.invoices') as id")).rows[0].id)
+    return;
+  for (const statement of readFileSync(
+    "src/features/finance/proposal.sql",
+    "utf8",
+  ).split(";")) {
+    if (statement.trim()) await q(statement);
+  }
+  await q("update instructors set hourly_rate_paise=30000");
+  await q(
+    "update vehicles set ops=jsonb_build_object('dualControl',vehicle_type='car')",
+  );
+}
+export function queries(q: Query) {
+  async function rows<T = Record<string, any>>(
+    sql: string,
+    ...params: unknown[]
+  ): Promise<T[]> {
+    return (await q(sql, params)).rows as T[];
+  }
+  async function one(sql: string, ...params: unknown[]) {
+    const r = (await rows(sql, ...params))[0];
+    if (!r) throw Error("NOT_FOUND");
+    return r;
+  }
+  async function roster(): Promise<Roster> {
+    const instructors = (
+      await rows("select * from instructors order by name")
+    ).map((i) => ({
+      phone: "",
+      preferences: "",
+      experienceYears: 0,
+      active: true,
+      qualifications: i.qualifications,
+      ...i.ops,
+      id: i.id,
+      name: i.name,
+      hourlyRatePaise: i.hourly_rate_paise,
+    }));
+    const vehicles = (
+      await rows("select * from vehicles order by registration")
+    ).map((v) => ({
+      model: "",
+      insurance: "",
+      insuranceExpiresOn: "",
+      documentExpiresOn: "",
+      serviceDueOn: "",
+      serviceDueKm: null,
+      odometer: 0,
+      dualControl: false,
+      ...v.ops,
+      id: v.id,
+      registration: v.registration,
+      vehicleType: v.vehicle_type,
+      status: v.status,
+    }));
+    const shifts = await rows<Roster["shifts"][number]>(
+      'select instructor_id "instructorId",starts_at "startsAt",ends_at "endsAt" from shifts order by starts_at',
+    );
+    const leaves = await rows<Roster["leaves"][number]>(
+      `select id,instructor_id "instructorId",starts_at "startsAt",ends_at "endsAt",kind,status from leave_requests where status<>'approved' union all select id,instructor_id,starts_at,ends_at,'leave','approved' from leaves`,
+    );
+    return { instructors, vehicles, shifts, leaves };
+  }
+  async function invoices(id?: string) {
+    return rows<Invoice>(
+      `select i.id, 'FG-'||invoice_number as number,issued_at "issuedAt",'FirstGear · Pune' school,s.name student,c.name course,i.items,
+   coalesce((select json_agg(json_build_object('paymentId',p.id,'receivedAt',p.received_at,'method',p.method,'amountPaise',p.amount_paise) order by received_at) from payments p where p.invoice_id=i.id),'[]') payments
+   from invoices i join enrollments e on e.id=i.enrollment_id join students s on s.id=e.student_id join courses c on c.id=e.course_id where ($1::uuid is null or i.id=$1) order by issued_at desc`,
+      id ?? null,
+    );
+  }
+  return { one, rows, roster, invoices };
+}
+export async function execute(
+  q: Query,
+  actor: Session,
+  action: Action,
+  target: string | null,
+  body: unknown,
+  key: string | null,
+) {
+  if (!permitted(actor.role, action)) throw Error("FORBIDDEN");
+  if (action !== "resources")
+    await q("lock table bookings in share row exclusive mode");
+  const { rows, one, roster, invoices } = queries(q);
+  const alert = async (message: string, event: string) =>
+    q(
+      "insert into notifications(recipient_id,event_key,due_at,message) select id,$1,now(),$2 from profiles where role in ('staff','admin') on conflict do nothing",
+      [event, message],
+    );
+  const tx: Transaction = {
+    async lockRequest(a, k) {
+      const old = (
+        await rows(
+          "select * from request_log where actor_id=$1 and request_key=$2",
+          a,
+          k,
+        )
+      )[0];
+      if (!old) return null;
+      return { signature: old.payload_hash, response: old.response };
+    },
+    async save(a, k, entry) {
+      await q("insert into request_log values($1,$2,$3,$4)", [
+        a,
+        k,
+        entry.signature,
+        JSON.stringify(entry.response),
+      ]);
+    },
+    async saveInstructor(input) {
+      const { id, name, ...meta } = input;
+      const quals = input.active ? input.qualifications : [];
+      const args = [name, quals, JSON.stringify(meta)];
+      return (
+        id
+          ? await one(
+              "update instructors set name=$1,qualifications=$2,ops=$3 where id=$4 returning id",
+              ...args,
+              id,
+            )
+          : await one(
+              "insert into instructors(name,qualifications,ops) values($1,$2,$3) returning id",
+              ...args,
+            )
+      ).id;
+    },
+    async saveVehicle(input) {
+      const { id, registration, vehicleType, status, ...meta } = input;
+      if (vehicleType === "car" && !meta.dualControl && status === "available")
+        throw Error("INVALID_INPUT");
+      const args = [
+        registration.toUpperCase(),
+        vehicleType,
+        status,
+        JSON.stringify(meta),
+      ];
+      return (
+        id
+          ? await one(
+              "update vehicles set registration=$1,vehicle_type=$2,status=$3,ops=$4 where id=$5 and status<>'breakdown' and coalesce((ops->>'odometer')::int,0)<=$6 returning id",
+              ...args,
+              id,
+              meta.odometer,
+            )
+          : await one(
+              "insert into vehicles(registration,vehicle_type,status,ops) values($1,$2,$3,$4) returning id",
+              ...args,
+            )
+      ).id;
+    },
+    async addShifts(shifts) {
+      for (const s of shifts)
+        await q(
+          "insert into shifts(instructor_id,starts_at,ends_at) select $1,$2,$3 where not exists(select 1 from shifts where instructor_id=$1 and starts_at=$2 and ends_at=$3)",
+          [s.instructorId, s.startsAt, s.endsAt],
+        );
+    },
+    async ownsInstructor(a, i) {
+      return !!(
+        await rows(
+          "select 1 from instructors where profile_id=$1 and id=$2",
+          a,
+          i,
+        )
+      ).length;
+    },
+    async requestLeave(l) {
+      const { id } = await one(
+        "insert into leave_requests(instructor_id,starts_at,ends_at,kind,status) values($1,$2,$3,$4,$5) returning id",
+        l.instructorId,
+        l.startsAt,
+        l.endsAt,
+        l.kind,
+        l.status,
+      );
+      if (l.status === "approved")
+        await q(
+          "insert into leaves(instructor_id,starts_at,ends_at) values($1,$2,$3)",
+          [l.instructorId, l.startsAt, l.endsAt],
+        );
+      return id;
+    },
+    async decidePending(id, status) {
+      const l = await one(
+        `update leave_requests set status=$2 where id=$1 and status='pending' returning instructor_id "instructorId",starts_at "startsAt",ends_at "endsAt",id,kind,status`,
+        id,
+        status,
+      );
+      if (status === "approved")
+        await q(
+          "insert into leaves(instructor_id,starts_at,ends_at) values($1,$2,$3)",
+          [l.instructorId, l.startsAt, l.endsAt],
+        );
+      return l as Roster["leaves"][number];
+    },
+    async availabilityChanged(kind, id) {
+      const affected = await rows(
+        `select id from bookings where ${kind === "vehicle" ? "vehicle_id" : "instructor_id"}=$1 and status='confirmed' and ends_at>now()`,
+        id,
+      );
+      if (affected.length)
+        await alert(
+          "Availability changed. Review upcoming lessons for " + id,
+          "ops:" + actor.id + ":" + key,
+        );
+      return { affectedBookingIds: affected.map((r) => r.id) };
+    },
+    async enrollment(id) {
+      const e = await one(
+        "select price_paise,terms from enrollments where id=$1",
+        id,
+      );
+      const tax = e.terms?.taxBasisPoints ?? (demo ? 0 : undefined);
+      if (!Number.isSafeInteger(tax) || tax < 0) throw Error("INVALID_INPUT");
+      return { pricePaise: e.price_paise, taxBasisPoints: tax, extras: [] };
+    },
+    async issueInvoiceOnce(id, items) {
+      return (
+        await one(
+          "insert into invoices(enrollment_id,items) values($1,$2) on conflict(enrollment_id) do update set enrollment_id=excluded.enrollment_id returning id",
+          id,
+          JSON.stringify(items),
+        )
+      ).id;
+    },
+    async recordWithExpense(kind, d) {
+      if ("filledAt" in d)
+        await one(
+          "update vehicles set ops=ops||jsonb_build_object('odometer',$2::int) where id=$1 and coalesce((ops->>'odometer')::int,0)<=$2 returning id",
+          d.vehicleId,
+          d.odometer,
+        );
+      else
+        await one(
+          "update vehicles set ops=ops||$2::jsonb where id=$1 returning id",
+          d.vehicleId,
+          JSON.stringify({
+            serviceDueOn: d.serviceDueOn,
+            serviceDueKm: d.serviceDueKm,
+          }),
+        );
+      return (
+        await one(
+          "insert into fleet_events(vehicle_id,category,incurred_on,amount_paise,details) values($1,$2,$3,$4,$5) returning id",
+          d.vehicleId,
+          kind,
+          "filledAt" in d
+            ? new Date(Date.parse(d.filledAt) + 19800000)
+                .toISOString()
+                .slice(0, 10)
+            : d.servicedOn,
+          d.amountPaise,
+          JSON.stringify(d),
+        )
+      ).id;
+    },
+    async matchingUsage(id, v, at) {
+      return !!(
+        await rows(
+          "select 1 from vehicle_usage where id=$1 and vehicle_id=$2 and starts_at<=$3 and ends_at>$3",
+          id,
+          v,
+          at,
+        )
+      ).length;
+    },
+    async recordFine(d) {
+      return (
+        await one(
+          "insert into fleet_events(vehicle_id,category,incurred_on,amount_paise,details) values($1,'fine',($2::timestamptz at time zone 'Asia/Kolkata')::date,$3,$4) returning id",
+          d.vehicleId,
+          d.occurredAt,
+          d.amountPaise,
+          JSON.stringify(d),
+        )
+      ).id;
+    },
+  };
+  const store: Store = { roster, transaction: (run) => run(tx) };
+  if (!["payments", "breakdowns", "repair"].includes(action))
+    return service(store, actor)(action, target, body, key);
+  if (!key) throw Error("INVALID_INPUT");
+  return once(
+    tx,
+    actor.id,
+    key,
+    action + "/" + target,
+    body as Record<string, unknown>,
+    async () => {
+      if (action === "payments" && target) {
+        await one("select id from invoices where id=$1 for update", target);
+        const { method, amountPaise } = body as {
+          method: string;
+          amountPaise: number;
+        };
+        const outstandingPaise = validatePayment(
+          (await invoices(target))[0],
+          amountPaise,
+          method,
+        );
+        const p = await one(
+          "insert into payments(invoice_id,amount_paise,method,received_by) values($1,$2,$3,$4) returning id",
+          target,
+          amountPaise,
+          method,
+          actor.id,
+        );
+        return { paymentId: p.id, outstandingPaise };
+      }
+      if (action === "repair") {
+        const { breakdownId, notes } = body as {
+          breakdownId: string;
+          notes: string;
+        };
+        const r = await one(
+          "update breakdowns set resolved_at=now(),repair_notes=$2 where id=$1 and resolved_at is null returning vehicle_id",
+          breakdownId,
+          notes,
+        );
+        await one(
+          "update vehicles set status='available' where id=$1 and status='breakdown' returning id",
+          r.vehicle_id,
+        );
+        return { vehicleId: r.vehicle_id };
+      }
+      if (!target || (body as Incident).photoPath) throw Error("INVALID_INPUT");
+      const result = await report(
+        {
+          async lockVehicle(id) {
+            return (
+              await one(
+                "select status from vehicles where id=$1 for update",
+                id,
+              )
+            ).status;
+          },
+          async canReport(a, v) {
+            return (
+              actor.role !== "instructor" ||
+              !!(
+                await rows(
+                  "select 1 from bookings b join instructors i on i.id=b.instructor_id where i.profile_id=$1 and b.vehicle_id=$2 and b.status='confirmed' and b.ends_at>now() and (b.starts_at at time zone 'Asia/Kolkata')::date=(now() at time zone 'Asia/Kolkata')::date",
+                  a,
+                  v,
+                )
+              ).length
+            );
+          },
+          async openIncident(id) {
+            return (
+              await one(
+                "select outcome from breakdowns where vehicle_id=$1 and resolved_at is null",
+                id,
+              )
+            ).outcome as Result;
+          },
+          async blockAndInsert(v, a, d) {
+            await q("update vehicles set status='breakdown' where id=$1", [v]);
+            return (
+              await one(
+                "insert into breakdowns(vehicle_id,reported_by,details) values($1,$2,$3) returning id",
+                v,
+                a,
+                JSON.stringify(d),
+              )
+            ).id;
+          },
+          // Core move consumes late credits. Keep every affected booking intact for staff instead.
+          async reassign(v) {
+            return (
+              await rows(
+                "select id from bookings where vehicle_id=$1 and status='confirmed' and ends_at>now()",
+                v,
+              )
+            ).map((r) => ({ bookingId: r.id, replacementId: null }));
+          },
+          async saveAndQueueStaffAlert(r) {
+            await q("update breakdowns set outcome=$2 where id=$1", [
+              r.breakdownId,
+              JSON.stringify(r),
+            ]);
+            await alert(
+              "Breakdown. " +
+                r.unresolvedCount +
+                " lessons need manual review.",
+              "breakdown:" + r.breakdownId,
+            );
+          },
+        },
+        actor.id,
+        target,
+        body as Incident,
+      );
+      return actor.role === "instructor" ? { ...result, lessons: [] } : result;
+    },
+  );
+}

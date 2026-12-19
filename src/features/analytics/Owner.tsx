@@ -3,7 +3,7 @@ import {useState} from 'react'
 import {BarChart,Bar,XAxis,YAxis,Tooltip,ResponsiveContainer} from 'recharts'
 import {panel,button,field} from '../finance/Controls'
 import {report,period,csv,type Metrics} from './report'
-export function Owner({data,today,snapshot}:{data:Metrics;today:string;snapshot:{activeStudents:number;lessonsToday:number;availableVehicles:number;activeInstructors:number;expiringLicences:number;fleetAlerts:number}}){
+export function Owner({data,today,snapshot}:{data:Metrics;today:string;snapshot:{activeStudents:number;lessonsToday:number;availableVehicles:number;activeInstructors:number;expiringLicences:number|null;fleetAlerts:number}}){
  const [from,start]=useState(period(today,'Month')),[to,end]=useState(today)
  const result=from&&to&&from<=to?report(data,from,to):null
  const rows=result?Object.entries(result.summary):[]
@@ -21,7 +21,7 @@ export function Owner({data,today,snapshot}:{data:Metrics;today:string;snapshot:
  <p>{from} – {to} · IST</p>
  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{rows.map(([name,value])=><div key={name} className={panel}>{name}<p className="text-2xl font-semibold">{value?.toLocaleString('en-IN')??'No data'}</p></div>)}</div>
  <h2 className="text-xl font-semibold">Current operations</h2>
- <div className="flex flex-wrap gap-4">{Object.entries(snapshot).map(([key,value])=><p key={key} className={panel}>{key.replace(/[A-Z]/g,' $&')} <strong>{value}</strong></p>)}</div>
+ <div className="flex flex-wrap gap-4">{Object.entries(snapshot).map(([key,value])=><p key={key} className={panel}>{key.replace(/[A-Z]/g,' $&')} <strong>{value??"No data"}</strong></p>)}</div>
  <div className="grid gap-4 lg:grid-cols-2">{series.map(([name,values])=><section className={panel+' min-w-0'} key={name}>
  <h2 className="font-semibold">{name}</h2>
  {!values.length?<p>No records in range.</p>:<><ResponsiveContainer width="100%" height={220}><BarChart data={values}><XAxis dataKey="name"/><YAxis/><Tooltip/><Bar dataKey="value" fill="#F97316" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer>

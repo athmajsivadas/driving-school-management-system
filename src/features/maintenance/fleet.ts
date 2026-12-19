@@ -8,7 +8,7 @@ export function alerts(fleet:Vehicle[],today:string,horizon=30){
   const results=fleet.flatMap(v=>{
     const dates=[['Insurance',v.insuranceExpiresOn],['Documents',v.documentExpiresOn],['Service',v.serviceDueOn]]
     const rows=dates.map(([reason,date])=>({vehicle:v.registration,reason,date,days:(Date.parse(date)-Date.parse(today))/86400000})).filter(a=>a.days<=horizon)
-    if(v.odometer>=v.serviceDueKm) rows.push({vehicle:v.registration,reason:'Mileage service',date:today,days:0})
+    if(v.serviceDueKm!=null&&v.odometer>=v.serviceDueKm) rows.push({vehicle:v.registration,reason:'Mileage service',date:today,days:0})
     if(['maintenance','breakdown'].includes(v.status)) rows.push({vehicle:v.registration,reason:v.status,date:today,days:0})
     return rows
   })
