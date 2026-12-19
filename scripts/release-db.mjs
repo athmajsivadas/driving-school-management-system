@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
+import { postgresUrl } from "../src/lib/postgres.mjs";
 
 const steps = [
   ["005_operations", "to_regclass('public.invoices')"],
@@ -79,26 +80,12 @@ if (mode === "sql") {
       "\ncommit;\nselect 'FirstGear 010 verified' as result;\n",
   );
 } else if (mode === "apply" || mode === "check") {
-  if (
-    !URL.canParse(process.env.DATABASE_URL) ||
-    !URL.canParse(process.env.NEXT_PUBLIC_SUPABASE_URL)
-  )
-    throw Error("Configure DATABASE_URL and NEXT_PUBLIC_SUPABASE_URL.");
-  const url = new URL(process.env.DATABASE_URL);
-  const project = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(
-    ".",
-  )[0];
-  if (
-    !(
-      url.hostname === "db." + project + ".supabase.co" ||
-      (url.hostname.endsWith(".pooler.supabase.com") &&
-        url.username === "postgres." + project)
-    ) ||
-    url.searchParams.get("sslmode") !== "verify-full"
-  )
-    throw Error("Check the Supabase project and use sslmode=verify-full.");
   const db = new Client({
-    connectionString: url.href,
+    connectionString: postgresUrl(
+      process.env.DATABASE_URL,
+      process.env.NEXT_PUBLIC_SUPABASE_URL,
+      true,
+    ),
     connectionTimeoutMillis: 10000,
   });
   try {

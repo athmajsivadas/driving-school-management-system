@@ -12,7 +12,9 @@ For a new Supabase project, apply migrations 001 through 010 in order in one tra
 
 Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY and server-only DATABASE_URL for the same project. The server needs a trusted Postgres connection for admissions, operations, trials and attendance. Practical scheduling and dashboards use authenticated Supabase RPCs. Keep FIRSTGEAR_DEMO off and run npm run dev. Only configure SUPABASE_SERVICE_ROLE_KEY on the server when using private uploads. Provision a matching profiles row for each Auth account.
 
-With the same project's verified TLS database URL (`sslmode=verify-full`) in .env.local, use `npm run db:check` to verify the release. For an existing 001–004 database, review `node scripts/release-db.mjs sql` and run `npm run db:apply` once from a network with PostgreSQL access. This transaction checks prerequisites, skips installed steps, checks permissions and reloads the API schema. It excludes seeds and storage. Confirm the database is reachable from the application server before release.
+With the same project's verified TLS database URL (`sslmode=verify-full`) in .env.local, use `npm run db:check` to verify the release. The server and release script use the [Supabase public root CA](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt) bundled at `supabase/prod-ca-2021.crt` for verified Supabase connections. Run from the project root. To rotate the certificate, replace it with the current certificate from Database Settings or specify an explicit `sslrootcert` path. Keep `sslmode=verify-full` enabled.
+
+For an existing 001–004 database, review `node scripts/release-db.mjs sql` and run `npm run db:apply` once from a network with PostgreSQL access. This transaction checks prerequisites, skips installed steps, checks permissions and reloads the API schema. It excludes seeds and storage. Confirm the database is reachable from the application server before release.
 
 Run npm test, npm run typecheck and npm run build. Tests use disposable PGlite databases and simulated sessions. Concurrent requests to PGlite share one connection.
 
