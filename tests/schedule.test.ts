@@ -64,7 +64,7 @@ test("both planners exclude expired, incomplete and due vehicles and recheck on 
   assert.ok(slots.length);assert.equal(await rpc(),slots.length);
   const body=JSON.parse(JSON.stringify({...input,...slots[0]}));
   await db.exec("create temp table good as select id,ops from vehicles");
-  for(const bad of [{insuranceExpiresOn:"2020-01-01"},{documentExpiresOn:"2020-01-01"},{serviceDueOn:"2020-01-01"},{odometer:10000},{insurance:""},{serviceDueOn:"2099-02-31"},{odometer:null}]){
+  for(const bad of [{dualControl:false},{insuranceExpiresOn:"2020-01-01"},{documentExpiresOn:"2020-01-01"},{serviceDueOn:"2020-01-01"},{odometer:10000},{insurance:""},{serviceDueOn:"2099-02-31"},{odometer:null}]){
     await db.query("update vehicles v set ops=g.ops||$1::jsonb from good g where v.id=g.id",[JSON.stringify(bad)]);
     assert.equal((await options()).length,0);assert.equal(await rpc(),0);
   }

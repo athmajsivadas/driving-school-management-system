@@ -29,6 +29,7 @@ const steps = [
   ["20261219130004_integrity", "to_regclass('public.booking_student_interval')"],
   ["20261219130005_limits", "to_regclass('firstgear_private.api_limits')"],
   ["20261219130006_replay", "to_regclass('public.request_log_age')"],
+  ["20261219200001_category", "to_regprocedure('public.vehicle_eligible(text,jsonb,timestamptz)')"],
 ];
 
 const preflight = `

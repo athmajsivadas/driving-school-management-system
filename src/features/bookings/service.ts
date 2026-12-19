@@ -284,7 +284,7 @@ export async function schedule(
  from times cross join instructors i cross join vehicles v
  cross join (select pickup_buffer($4::uuid,$3::text) as travel) pickup
  where a-travel>now() and ((a at time zone 'Asia/Kolkata')::time - time '06:00')>=travel and b<= (($1::date+time '20:00') at time zone 'Asia/Kolkata')
- and v.status='available' and vehicle_eligible(v.ops,a) and v.vehicle_type=$3 and $3=any(i.qualifications)
+ and v.status='available' and vehicle_eligible(v.vehicle_type,v.ops,a) and v.vehicle_type=$3 and $3=any(i.qualifications)
  and exists(select 1 from shifts where instructor_id=i.id and starts_at<=a-travel and ends_at>=b)
  and not exists(select 1 from leaves where instructor_id=i.id and starts_at<b and ends_at>a-travel)
  and not exists(select 1 from bookings where status='confirmed' and occupied_from<b and ends_at>a-travel and (vehicle_id=v.id or instructor_id=i.id or student_id=$4))

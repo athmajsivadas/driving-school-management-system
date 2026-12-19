@@ -23,6 +23,7 @@ const demoMigrations = [
   "20261219130004_integrity",
   "20261219130005_limits",
   "20261219130006_replay",
+  "20261219200001_category",
 ];
 
 // Tests and demo mode build a temporary school in memory using PGlite and fictional records.
@@ -33,6 +34,7 @@ export async function fixture() {
   await db.exec(
     "create role service_role; create role anon; create role authenticated; create schema auth; create function auth.uid() returns uuid language sql as $$ select current_setting('request.jwt.claim.sub',true)::uuid $$;",
   );
+  await db.exec(readFileSync("supabase/migrations/003_https.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/004_dashboard.sql", "utf8"));
   for (const file of demoMigrations)
     await db.exec(readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
