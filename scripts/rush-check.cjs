@@ -103,6 +103,13 @@ insert into lesson_credits(enrollment_id) select id from enrollments cross join 
     ).rows[0];
     assert.deepEqual(Object.values(summary).map(Number), [4, 4, 4, 4, 4]);
     console.log(summary);
+    const loser = result.findIndex((r) => r.status === "rejected");
+    const later = (
+      await call(loser, "availability", { date, enrollmentId: ids[loser].id })
+    ).slots;
+    assert(later.some((s) => Date.parse(s.startsAt) > time));
+    console.log("11 conflicts, later alternative available");
+    await clients[1].query("reset role");
     await clients[0].query("begin");
     await clients[0].query("lock table bookings in exclusive mode");
     const started=performance.now();
@@ -111,12 +118,6 @@ insert into lesson_credits(enrollment_id) select id from enrollments cross join 
     await clients[0].query("commit");
     await waiting;
     console.log("Booking lock elapsed ms (100 ms deliberate hold)",Math.round(performance.now()-started));
-    const loser = result.findIndex((r) => r.status === "rejected");
-    const later = (
-      await call(loser, "availability", { date, enrollmentId: ids[loser].id })
-    ).slots;
-    assert(later.some((s) => Date.parse(s.startsAt) > time));
-    console.log("11 conflicts, later alternative available");
   } finally {
     await Promise.all(clients.map((c) => c.end()));
     await setup.query("drop database " + cfg.database);
