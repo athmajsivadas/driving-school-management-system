@@ -75,9 +75,29 @@ change(
   (await call("directory")).courses.find((c) => c.name === "Car Learner").id,
 );
 await click("Save enquiry");
+await screen.findByText("Review");
+const pending = (await call("directory")).students.find(s => s.name === "Fictional student");
+cleanup();
+const { Admissions } = await import("./Admissions.tsx");
+win.scrollTo = () => {};
+render(React.createElement(Admissions, { enrolled: r => (receipt = r), book: () => {} }));
+await click("Fictional student");
+await click("Documents");
+change("Document type", "Signature");
+await screen.findByText(/Enrollment required before signing/);
+assert.equal(screen.queryByLabelText("Sign enrollment here"), null);
+assert.equal(screen.queryByText("Save signed enrollment"), null);
+await click("Continue enrollment");
+await click(/Review Car Learner/);
+// The legacy proposal fixture can return an enquiry without a saved birth date.
+if (screen.queryByText("Save enquiry")) {
+  change("Date of birth", "2000-01-01");
+  await click("Save enquiry");
+}
 await click("Review");
 await click("Enroll student");
 await waitFor(() => assert.equal(receipt?.availableCredits, 20));
+assert.equal(receipt.studentId, pending.id);
 cleanup();
 const learner = crypto.randomUUID();
 await run("insert into profiles(id,role) values($1,'learner')", [learner]);
@@ -107,6 +127,10 @@ await click("Review answers");
 await screen.findByText(/Road signs · \d+\/10/);
 await click("Documents");
 await screen.findByText("Private documents");
+change("Document type", "Signature");
+await screen.findByLabelText("Sign enrollment here");
+assert.equal(screen.getByText("Save signed enrollment").disabled, false);
+assert.equal(screen.queryByText("Continue enrollment"), null);
 cleanup();
 const upload = async (studentId, enrollmentId) => {
   const form = new Map();

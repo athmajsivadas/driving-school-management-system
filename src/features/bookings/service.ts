@@ -294,6 +294,21 @@ export async function schedule(
     )
   ).rows;
   // Availability searches stop here. A booking request continues to check the exact selected resources.
+  // Only office trial searches need fleet diagnostics. Keep reservation checks unchanged.
+  if (!selection && trial && options.length === 0) {
+    const fleet = (await q(
+      `select count(*)::int as available,
+              count(*) filter (where vehicle_eligible(vehicle_type,ops,
+                ($1::date + time '12:00') at time zone 'Asia/Kolkata'))::int as eligible
+       from vehicles where status='available' and vehicle_type=$2`,
+      [day, e.vehicle_type],
+    )).rows[0];
+    if (!fleet.eligible) return {
+      slots: options,
+      reason: fleet.available ? "vehicle_checks" : "no_vehicle",
+      vehicleType: e.vehicle_type,
+    };
+  }
   if (!selection) return { slots: options };
   // Recheck the exact time, instructor and vehicle because availability may have changed since the screen loaded.
   const chosen = options.find(

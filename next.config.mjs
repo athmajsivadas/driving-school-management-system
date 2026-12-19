@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 export default {
+  // The proxy has a separate bundle. Inline only the public CA, never connection secrets.
+  env: { FIRSTGEAR_PUBLIC_CA: readFileSync("supabase/prod-ca-2021.crt", "utf8") },
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   devIndicators: false,
   async headers() {

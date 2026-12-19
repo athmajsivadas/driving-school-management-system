@@ -279,10 +279,22 @@ export async function execute(
     },
     async enrollment(id) {
       const e = await one(
-        "select price_paise,terms from enrollments where id=$1",
+        "select price_paise,terms from enrollments where id=$1 for update",
         id,
       );
-      const tax = e.terms?.taxBasisPoints ?? (demo ? 0 : undefined);
+      // The enrollment lock keeps the owner-supplied rate and first invoice atomic.
+      const supplied = (body as { taxBasisPoints?: number }).taxBasisPoints;
+      if (supplied !== undefined) {
+        if (actor.role !== "admin") throw Error("FORBIDDEN");
+        if (!Number.isSafeInteger(supplied) || supplied < 0 || supplied > 10000)
+          throw Error("INVALID_INPUT");
+        if (e.terms?.taxBasisPoints != null ||
+            (await rows("select 1 from invoices where enrollment_id=$1 and not is_extra", id)).length)
+          throw Error("TAX_LOCKED");
+        await q("update enrollments set terms=jsonb_set(coalesce(terms,'{}'::jsonb),'{taxBasisPoints}',to_jsonb($2::int)) where id=$1", [id,supplied]);
+      }
+      const tax = e.terms?.taxBasisPoints ?? supplied ?? (demo ? 0 : undefined);
+      if (tax === undefined) throw Error("TAX_REQUIRED");
       if (!Number.isSafeInteger(tax) || tax < 0) throw Error("INVALID_INPUT");
       return { pricePaise: e.price_paise, taxBasisPoints: tax, extras: [] };
     },

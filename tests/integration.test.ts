@@ -44,7 +44,16 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
     });
     const trial = { kind: "trial", courseId, studentId };
     const date = day(2);
-    const options = await book("availability", { ...trial, date });
+    await db.exec("update vehicles set status='maintenance' where vehicle_type='car'");
+    const searchTrial = () => book("availability", { ...trial, date });
+    assert.equal((await searchTrial()).reason, "no_vehicle");
+    await db.exec("update vehicles set status='available',ops=ops||jsonb_build_object('savedInsurance',ops->>'insurance','insurance','') where vehicle_type='car'");
+    const blocked = await searchTrial();
+    assert.equal(blocked.reason, "vehicle_checks");
+    assert.equal(blocked.slots.length, 0);
+    await db.exec("update vehicles set ops=(ops-'savedInsurance')||jsonb_build_object('insurance',ops->>'savedInsurance') where vehicle_type='car'");
+    const options = await searchTrial();
+    assert.ok(options.slots.length > 0);
     const slot = JSON.parse(JSON.stringify(options.slots[0]));
     const trialKey = crypto.randomUUID();
     const original = await book("bookings", { ...trial, ...slot }, trialKey);

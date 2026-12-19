@@ -102,7 +102,7 @@ test("closed courses require a failed RTO test before an extra quote", async () 
     await db.exec("update rto_tests set decided_at=now()-interval '1 day'");
     await db.query("insert into bookings(student_id,vehicle_id,starts_at,ends_at,kind,status,enrollment_id,instructor_id) select $1,$2,now()-interval '3 hours',now()-interval '2 hours','extra','completed',e.id,i.id from enrollments e cross join instructors i where e.student_id=$1 limit 1",[studentId,vehicleId]);
     await retest();
-    assert.equal((await db.query("select attempt_number from rto_tests where licence_id=$1",[licenceId])).rows[0].attempt_number,2);
+    assert.equal((await db.query<{attempt_number:number}>("select attempt_number from rto_tests where licence_id=$1",[licenceId])).rows[0].attempt_number,2);
     assert.equal(
       (await db.query("select 1 from licences where archived_at is null")).rows
         .length,

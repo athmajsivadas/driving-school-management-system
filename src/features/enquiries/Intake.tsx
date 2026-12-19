@@ -19,6 +19,7 @@ import { stages, type Enquiry, type Receipt } from "./model";
 import { puneDate, timeline } from "../licence/dates";
 
 type Props = {
+  resumeStudentId?: string;
   openStudent: (id: string) => void;
   openTrial: (studentId: string, courseId: string) => void;
   onEnrolled: (receipt: Receipt) => void;
@@ -26,6 +27,7 @@ type Props = {
 // Keep the enquiry being edited separate from the saved directory until the user submits the form.
 export function Intake(props: Props) {
   const { data, state, reload } = useData<Directory>("enquiries");
+  const [resumeId, resume] = useState(props.resumeStudentId);
   const [query, search] = useState(""),
     [status, filter] = useState(""),
     [listing, list] = useState(false);
@@ -78,6 +80,30 @@ export function Intake(props: Props) {
     });
     go(0);
     quantity(1);
+  }
+  const pendingStudent = students.find(s => s.id === resumeId);
+  const pendingLeads = enquiries.filter(e => e.studentId === resumeId && e.status !== "Converted");
+  if (pendingStudent && !draft) {
+    return (
+      <section className={panel}>
+        <h2 className="text-xl font-semibold">Continue enrollment for {pendingStudent.name}</h2>
+        <p>Check the course and fee before confirming. This does not book another trial.</p>
+        {pendingLeads.map(lead => (
+          <button key={lead.id} type="button" className={primary} onClick={() => {
+            start(pendingStudent, lead);
+            if ((ageOn(pendingStudent.dateOfBirth ?? "", puneDate(new Date())) ?? 0) >= 18) go(1);
+            resume(undefined);
+          }}>
+            Review {courses.find(c => c.id === lead.courseId)?.name ?? "course"} · {lead.status} · {lead.id.slice(-5)}
+          </button>
+        ))}
+        {!pendingLeads.length && <button type="button" className={primary} onClick={() => {
+          start(pendingStudent);
+          resume(undefined);
+        }}>Create enquiry for this learner</button>}
+        <button type="button" className={button} onClick={() => resume(undefined)}>Back to admissions</button>
+      </section>
+    );
   }
   const chosen = courses.find((c) => c.id === draft?.courseId);
   const pending = enquiries.filter(
@@ -371,7 +397,7 @@ export function Intake(props: Props) {
                 {draft.timing || "Flexible"}
               </p>
               <p>
-                After enrollment, open Documents to collect proof and the signed
+                An account setup link will be requested for the learner’s email. Confirm the address before enrolling. After enrollment, open Documents to collect proof and the signed
                 agreement.
               </p>
             </div>
@@ -558,6 +584,7 @@ export function Intake(props: Props) {
               <p>Check lesson quantity and driving licence eligibility.</p>
             ))}
           <div className="flex flex-wrap gap-2">
+            {step>0 && !draft.contact.email && <p role="status">For a new learner login, go back and add an email before enrollment. Trials can still be booked.</p>}
             <button
               className={primary}
               disabled={busy || (step > 0 && (!terms || !eligible))}

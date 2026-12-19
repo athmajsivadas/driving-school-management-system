@@ -9,10 +9,12 @@ import { Field, primary, panel, button, useAction } from "../students/ui";
 // Collect proof documents and signatures for the selected learner and enrollment.
 export function Files({
   profile,
+  resumeEnrollment,
   staff,
   reload,
 }: {
   profile: Profile;
+  resumeEnrollment?: () => void;
   staff: boolean;
   reload: () => void;
 }) {
@@ -81,6 +83,8 @@ export function Files({
                   ? "Verified"
                   : item
                     ? "Pending review"
+                    : k === "Signature" && !agreement
+                      ? "Awaiting enrollment"
                     : k === "Learner licence" && !profile.student.hasLL
                       ? "When issued"
                       : "Missing"}
@@ -134,11 +138,21 @@ export function Files({
           <p role="status">
             Already on file. Select the document below to download it.
           </p>
+        ) : kind === "Signature" && !agreement ? (
+          <div className="space-y-3 rounded-lg bg-amber-50 p-4 text-slate-900">
+            <p role="status">Enrollment required before signing. A trial or enquiry has no course agreement to sign.</p>
+            {staff && resumeEnrollment ? (
+              <>
+                <p>Choose the existing enquiry, review the course and fee, then enroll the learner. Return to Documents to sign.</p>
+                <button type="button" className={button} onClick={resumeEnrollment}>Continue enrollment</button>
+              </>
+            ) : <p>Ask reception to complete enrollment, then refresh this page.</p>}
+          </div>
         ) : kind === "Signature" ? (
           <>
             <p>
               Sign to confirm enrollment for {profile.student.name} ·{" "}
-              {agreement?.terms.name ?? "pending course"}
+              {agreement.terms.name}
               {agreement && (
                 <span className="block">
                   {rupees(agreement.pricePaise)} · {agreement.practicalCount}{" "}
@@ -224,10 +238,10 @@ export function Files({
             />
           </Field>
         )}
-        {!collected && (
+        {!collected && (kind !== "Signature" || agreement) && (
           <button
             className={primary}
-            disabled={busy || (kind === "Signature" && !agreement)}
+            disabled={busy}
           >
             {kind === "Signature"
               ? "Save signed enrollment"

@@ -153,6 +153,7 @@ test("age cutoff in Pune and guardian details, reusable proof, single-use phone 
       /EXPIRED/,
     );
     const preview = await run((q) => signing(q, token));
+    assert.ok('course' in preview);
     assert.equal(preview.course, "Car Learner");
     assert.equal(preview.minutes, 45);
     await assert.rejects(
