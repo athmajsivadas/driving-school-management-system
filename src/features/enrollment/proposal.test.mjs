@@ -122,5 +122,6 @@ await assert.rejects(call("rto", slot(36)), /CONFLICT/);
 await run("update bookings set ends_at=now() where id=$1", [test.bookingId]);
 await call("result", { studentId, id: test.testId, result: "fail" });
 await assert.rejects(call("rto", slot(40)), /CONFLICT/);
-await db.close();
+export { db, staff, call, run };
+if (!globalThis.window) await db.close();
 console.log("Postgres proposal checks passed");

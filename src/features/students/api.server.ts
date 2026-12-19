@@ -1,0 +1,189 @@
+import { z } from "zod";
+import { id } from "./model";
+import { enquiry, enrollment } from "../enquiries/model";
+import { appointment, licence } from "../licence/dates";
+import { progress, type Lesson } from "../training/progress";
+import { kinds } from "../enrollment/documents";
+
+const student = z.object({ studentId: id });
+const record = student.extend({ id });
+const post = {
+  enquiries: ["enquiry", enquiry],
+  enrollments: ["enroll", enrollment],
+  "enrollments/finish": ["finish", record],
+  licences: ["licence", licence],
+  "rto-tests": ["rto", appointment],
+  "rto-tests/result": [
+    "result",
+    record.extend({ result: z.enum(["pass", "fail"]) }),
+  ],
+  "documents/verify": ["verify", record],
+  "documents/download": ["download", record],
+  "examinations/start": ["start", student],
+  "examinations/submit": [
+    "submit",
+    record.extend({ answers: z.record(id, z.number().int().min(0).max(2)) }),
+  ],
+} as const;
+type Backend = {
+  session: (request: Request) => Promise<string | null>;
+  rpc: (
+    name: "school_action",
+    args: {
+      actor: string;
+      op: string;
+      body: unknown;
+      request_key_in: string | null;
+    },
+  ) => PromiseLike<{ data: unknown; error: null | { message: string } }>;
+  // Bound only to a private Supabase Storage bucket, with upsert disabled.
+  privateFiles: {
+    upload: (path: string, file: File) => PromiseLike<{ error: unknown }>;
+    createSignedUrl: (
+      path: string,
+      seconds: number,
+    ) => PromiseLike<{ data: { signedUrl: string } | null; error: unknown }>;
+  };
+  payments?: (
+    actor: string,
+    studentId: string,
+  ) => Promise<{ outstandingPaise: number; paidPaise: number }>;
+};
+const errors: Record<string, [number, string]> = {
+  AUTH: [401, "Sign in to continue."],
+  DENIED: [403, "You cannot access this record."],
+  MISSING: [404, "Record not found."],
+  INVALID: [422, "Check the submitted details and eligibility."],
+  CONFLICT: [409, "This record has changed. Refresh and try again."],
+  SLOT_CONFLICT: [409, "Choose another time."],
+  VEHICLE_UNAVAILABLE: [409, "Choose an available practice vehicle."],
+  TEST_TOO_EARLY: [422, "Wait 30 days from licence issue."],
+  FAILED: [500, "Could not save or load data. Please retry."],
+};
+function camel(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(camel);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [
+        k
+          .replace(/_([a-z])/g, (_, c) => c.toUpperCase())
+          .replace(/^has(Ll|Dl)$/, (_, c) => "has" + c.toUpperCase()),
+        camel(v),
+      ]),
+    );
+  return value;
+}
+const respond = (data: unknown, status = 200) =>
+  Response.json(data, {
+    status,
+    headers: { "Cache-Control": "private, no-store" },
+  });
+export function routes(backend: Backend) {
+  return async (request: Request) => {
+    try {
+      const actor = await backend.session(request);
+      if (!actor) throw Error("AUTH");
+      const path = new URL(request.url).pathname.replace(/^\/api\//, "");
+      const key =
+        request.method === "POST"
+          ? z
+              .string()
+              .trim()
+              .min(1)
+              .max(128)
+              .parse(request.headers.get("Idempotency-Key"))
+          : null;
+      async function invoke(op: string, body: unknown) {
+        const { data, error } = await backend.rpc("school_action", {
+          actor: actor!,
+          op,
+          body,
+          request_key_in: key,
+        });
+        if (error) throw Error(error.message);
+        return camel(data);
+      }
+      let data: unknown;
+      if (request.method === "GET") {
+        const [, sid, action] =
+          /^students\/([^/]+)\/(progress|profile|attempts)$/.exec(path) ?? [];
+        if (path === "enquiries") data = await invoke("directory", {});
+        else if (action) {
+          const input = student.parse({ studentId: sid });
+          data = await invoke(action, input);
+          if (action === "progress") {
+            const { name, lessons, total } = data as {
+              name: string;
+              lessons: Lesson[];
+              total: number;
+            };
+            data = { name, ...progress(lessons, total) };
+          }
+          if (action === "profile") {
+            const payments =
+              (await backend.payments?.(actor, sid).catch(() => null)) ?? null;
+            data = { ...(data as object), payments };
+          }
+        } else throw Error("MISSING");
+      } else if (request.method === "POST" && path === "documents") {
+        const form = await request.formData();
+        const studentId = id.parse(form.get("studentId")),
+          kind = z.enum(kinds).parse(form.get("kind"));
+        await invoke("profile", { studentId });
+        const file = form.get("file");
+        if (!file || typeof file === "string" || file.size > 5 * 1024 * 1024)
+          throw Error("INVALID");
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const magic = Array.from(bytes.slice(0, 8)).join(",");
+        const valid =
+          (file.type === "image/png" && magic === "137,80,78,71,13,10,26,10") ||
+          (file.type === "image/jpeg" && magic.startsWith("255,216,255,")) ||
+          (file.type === "application/pdf" &&
+            magic.startsWith("37,80,68,70,45,"));
+        if (!valid || (kind === "Signature" && file.type !== "image/png"))
+          throw Error("INVALID");
+        const hash = async (buf: BufferSource) =>
+          Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buf)))
+            .map((x) => x.toString(16).padStart(2, "0"))
+            .join("");
+        const objectPath =
+          studentId +
+          "/" +
+          (await hash(
+            new TextEncoder().encode(actor + ":" + key + ":" + kind),
+          )) +
+          "-" +
+          (await hash(bytes));
+        const upload = await backend.privateFiles.upload(objectPath, file);
+        if (
+          upload.error &&
+          (upload.error as { error?: string }).error !== "Duplicate"
+        )
+          throw Error("FAILED");
+        data = await invoke("upload", { studentId, kind, path: objectPath });
+      } else if (request.method === "POST" && Object.hasOwn(post, path)) {
+        const [op, schema] = post[path as keyof typeof post];
+        const body = schema.parse(await request.json());
+        data = await invoke(op, body);
+        if (op === "download") {
+          const link = await backend.privateFiles.createSignedUrl(
+            String(data),
+            60,
+          );
+          if (!link.data || link.error) throw Error("FAILED");
+          data = link.data;
+        }
+      } else throw Error("MISSING");
+      return respond({ data });
+    } catch (error) {
+      const code =
+        error instanceof z.ZodError || error instanceof SyntaxError
+          ? "INVALID"
+          : error instanceof Error && Object.hasOwn(errors, error.message)
+            ? error.message
+            : "FAILED";
+      const [status, message] = errors[code];
+      return respond({ error: { code, message } }, status);
+    }
+  };
+}

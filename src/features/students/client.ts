@@ -1,0 +1,80 @@
+import type { Student } from "./model";
+import type { Course } from "../courses/catalogue";
+import type { Enquiry } from "../enquiries/model";
+import type { Lesson } from "../training/progress";
+export type LL = {
+  id: string;
+  studentId: string;
+  stage: string;
+  issuedOn: string | null;
+  expiresOn: string | null;
+};
+export type Directory = {
+  students: Student[];
+  courses: Course[];
+  enquiries: (Omit<Enquiry, "contact" | "status"> & {
+    studentId: string;
+    id: string;
+    status: Enquiry["status"] | "Converted";
+  })[];
+  licences: LL[];
+};
+export type Profile = {
+  student: Student;
+  enrollments: {
+    id: string;
+    terms: Course;
+    pricePaise: number;
+    practicalCount: number;
+    availableCredits: number;
+    status: string;
+  }[];
+  licence: LL | null;
+  lessons: Lesson[];
+  documents: { id: string; kind: string; verifiedAt: string | null }[];
+  tests: {
+    id: string;
+    startsAt: string;
+    attemptNumber: number;
+    result: string | null;
+  }[];
+  notifications: string[];
+  payments: { outstandingPaise: number; paidPaise: number } | null;
+};
+export type Attempt = {
+  id: string;
+  score: number;
+  total: number;
+  submittedAt: string;
+  ready: boolean;
+  threshold: number;
+};
+export const local = (instant: string) =>
+  new Date(instant).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+export async function api<T>(
+  path: string,
+  body?: unknown,
+  key = crypto.randomUUID() as string,
+): Promise<T> {
+  const form = body instanceof FormData;
+  const res = await fetch(
+    "/api/" + path,
+    body === undefined
+      ? { cache: "no-store" }
+      : {
+          method: "POST",
+          headers: {
+            "Idempotency-Key": key,
+            ...(form ? {} : { "Content-Type": "application/json" }),
+          },
+          body: form ? body : JSON.stringify(body),
+        },
+  );
+  const json = await res.json();
+  if (!res.ok) throw Error(json.error?.message ?? "Request failed");
+  return json.data;
+}

@@ -1,0 +1,224 @@
+"use client";
+import { useState } from "react";
+import { CalendarDays, MapPin } from "lucide-react";
+import {
+  useData,
+  useAction,
+  button,
+  primary,
+  panel,
+  grid,
+} from "../students/ui";
+import { local, api, type Profile } from "../students/client";
+import { progress } from "../training/progress";
+import { Report } from "../training/Training";
+import { Timeline } from "../licence/Timeline";
+import { Files } from "../enrollment/Files";
+import { Practice } from "../examinations/Practice";
+import { rupees } from "../courses/catalogue";
+type Props = {
+  studentId: string;
+  staff: boolean;
+  book: (enrollmentId: string) => void;
+};
+export function Dashboard(props: Props) {
+  return <Details key={props.studentId} {...props} />;
+}
+function Details({ studentId, staff, book }: Props) {
+  const {
+    data: p,
+    state,
+    reload,
+  } = useData<Profile>("students/" + studentId + "/profile");
+  const { run, notice, busy } = useAction();
+  const [tab, select] = useState("Overview");
+  if (!p) return state;
+  const s = p.student,
+    active = p.enrollments.find((n) => n.status === "active"),
+    course = active ?? p.enrollments[0];
+  const next = p.lessons
+    .filter(
+      (x) =>
+        Date.parse(x.startsAt) > Date.now() &&
+        ["confirmed", "reserved", "scheduled", "booked"].includes(x.status),
+    )
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
+  const summary = progress(
+    p.lessons.filter((x) => x.enrollmentId === course?.id),
+    course?.practicalCount ?? 0,
+  );
+  const payments = (
+    <article className={panel}>
+      <h2 className="text-xl font-semibold">Payments</h2>
+      {p.payments ? (
+        <p>
+          {rupees(p.payments.outstandingPaise)} outstanding ·{" "}
+          {rupees(p.payments.paidPaise)} paid
+        </p>
+      ) : (
+        <p>Finance summary unavailable.</p>
+      )}
+    </article>
+  );
+  const time = (x: Profile["lessons"][number]) =>
+    local(x.startsAt) +
+    " – " +
+    new Date(x.endsAt).toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      timeStyle: "short",
+    });
+  return (
+    <main className="space-y-5 bg-slate-50 p-4 text-slate-900">
+      <h1 className="text-2xl font-semibold">
+        {staff ? "Student · " : "Welcome, "}
+        {s.name}
+      </h1>
+      {notice}
+      <nav className="flex flex-wrap gap-2">
+        {[
+          "Overview",
+          "Course",
+          "Lessons",
+          "Progress",
+          "Documents",
+          "Payments",
+          "Licence",
+        ].map((x) => (
+          <button
+            key={x}
+            aria-pressed={tab === x}
+            className={tab === x ? primary : button}
+            onClick={() => select(x)}
+          >
+            {x}
+          </button>
+        ))}
+      </nav>
+      {tab === "Overview" && (
+        <>
+          <article className="space-y-4 rounded-2xl bg-slate-900 p-6 text-white">
+            <div className="flex gap-2 text-orange-400">
+              <CalendarDays />
+              Next lesson
+            </div>
+            <h2 className="text-2xl font-semibold">
+              {next ? time(next) : "Nothing scheduled"}
+            </h2>
+            <p className="flex gap-2">
+              <MapPin />
+              {s.pickupLocation || "Pickup not specified"}
+            </p>
+            {active ? (
+              <>
+                <p>
+                  {active.terms.name} · {active.availableCredits} credits
+                  available · {summary.completedLessons}/{active.practicalCount}{" "}
+                  completed
+                </p>
+                <button className={primary} onClick={() => book(active.id)}>
+                  Book lesson
+                </button>
+              </>
+            ) : (
+              <p>No active course</p>
+            )}
+          </article>
+          {p.notifications.map((n, i) => (
+            <p key={i} className="rounded-xl bg-amber-50 p-3">
+              {n}
+            </p>
+          ))}
+          <div className={grid}>
+            <article className={panel}>
+              <h2 className="text-xl font-semibold">Contact · {s.status}</h2>
+              <p>
+                {s.phone} · {s.email}
+              </p>
+              <p>{s.address}</p>
+              <p>Emergency · {s.emergencyContact || "Not provided"}</p>
+            </article>
+            {payments}
+          </div>
+        </>
+      )}
+      {tab === "Course" &&
+        (!course ? (
+          <p>No enrollments yet.</p>
+        ) : (
+          p.enrollments.map((n) => (
+            <article key={n.id} className={panel}>
+              <h2 className="text-xl font-semibold">
+                {n.terms.name} · {n.status}
+              </h2>
+              <p>
+                {rupees(n.pricePaise)} · {n.practicalCount} ×{" "}
+                {n.terms.durationMinutes} min · {n.terms.simulatorCount}{" "}
+                simulator sessions
+              </p>
+              <p>{n.terms.benefits}</p>
+              <p>{n.availableCredits} available credits</p>
+              {n.status === "active" && (
+                <>
+                  <button className={primary} onClick={() => book(n.id)}>
+                    Book lesson
+                  </button>
+                  {staff && (
+                    <button
+                      className={button}
+                      disabled={busy}
+                      onClick={() => {
+                        if (confirm("Mark this enrollment completed?"))
+                          void run(async () => {
+                            await api("enrollments/finish", {
+                              studentId,
+                              id: n.id,
+                            });
+                            reload();
+                          });
+                      }}
+                    >
+                      Complete course
+                    </button>
+                  )}
+                </>
+              )}
+            </article>
+          ))
+        ))}
+      {tab === "Lessons" &&
+        (!p.lessons.length ? (
+          <p>No lessons yet.</p>
+        ) : (
+          p.lessons.map((x) => (
+            <article key={x.id} className={panel}>
+              <h3>
+                {time(x)} · {x.kind} · {x.status}
+              </h3>
+              {x.assessments.map((a) => (
+                <p key={a.skill}>
+                  {a.skill} · {a.rating}/5 · {a.notes}
+                </p>
+              ))}
+            </article>
+          ))
+        ))}
+      {(tab === "Overview" || tab === "Progress") && (
+        <>
+          <Report value={summary} />
+          <Practice studentId={studentId} staff={staff} />
+        </>
+      )}
+      {tab === "Documents" && (
+        <Files profile={p} staff={staff} reload={reload} />
+      )}
+      {tab === "Payments" && payments}
+      {(tab === "Licence" || tab === "Overview") && (
+        <Timeline
+          profile={p}
+          staff={staff && tab === "Licence"}
+          reload={reload}
+        />
+      )}
+    </main>
+  );
+}
