@@ -58,8 +58,11 @@ test("reception registers a car, owner updates insurance and learner is denied",
     assert.deepEqual(await impact(staff),[]);
     await save(admin, { ...car, id, insurance: "QA renewed" });
     assert.equal((await get()).insurance, "QA renewed");
-    await assert.rejects(save(staff, { ...car, id, odometer: 1 }),/NOT_FOUND/);
-    assert.equal((await get()).odometer,car.odometer);
+    const before = await get();
+    await assert.rejects(save(staff, { ...car, id, odometer: 1 }), {message:"ODOMETER_DECREASE"});
+    assert.deepEqual(await get(),before);
+    await save(staff, { ...car, id, odometer: 31 });
+    assert.equal((await get()).odometer,31);
   } finally {
     await db.close();
   }

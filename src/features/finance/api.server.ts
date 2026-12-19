@@ -61,6 +61,7 @@ export function handler(db:Backend,action:Action){
       return Response.json({data:await db.execute(action,id??null,parsed.data,key)},{headers:{'Cache-Control':'private, no-store'}})
     }catch(e){
       const code=e instanceof Error?e.message:''
+      if(code==="ODOMETER_DECREASE")return fail(422,code,"Odometer cannot be lower than the saved reading.");
       const status=({FORBIDDEN:403,NOT_FOUND:404,KEY_REUSED:409,OVERPAYMENT:409,VEHICLE_UNAVAILABLE:409,INVALID_INPUT:422} as Record<string,number>)[code]
       return typeof status==='number'?fail(status,code,'Check access and refresh the record.'):fail(500,'FAILED','Could not complete request. Retry with the same key.')
     }

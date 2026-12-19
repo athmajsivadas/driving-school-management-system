@@ -179,6 +179,8 @@ export async function execute(
       const { id, registration, vehicleType, status, reviewed, ...meta } = input;
       if(id){
         const current=await one("select vehicle_type,ops from vehicles where id=$1",id);
+        if (meta.odometer < (current.ops?.odometer ?? 0))
+          throw Error("ODOMETER_DECREASE");
         const affected=await impacted(id);
         if(affected.length && JSON.stringify(reviewed)!==JSON.stringify(affected.map(b=>b.id)))throw Error("INVALID_INPUT");
         for(const b of affected){
