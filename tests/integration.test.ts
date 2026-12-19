@@ -168,6 +168,11 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
     await db.query("update students set profile_id=$1 where id=$2",[recipient,studentId]);
     const pickup = await book("bookings",{...slot,enrollmentId,startsAt:new Date(Date.parse(slot.startsAt)+86400000).toISOString()});
     await db.query("update bookings set occupied_from=now()-interval '2 minutes' where id=$1",[pickup.bookingId]);
+    const staffId=crypto.randomUUID();
+    await db.query("insert into profiles values($1,'Reception','staff')",[staffId]);
+    const balances=async()=> (await db.query(
+      "select id,state,booking_id from lesson_credits where enrollment_id=$1 order by id",[enrollmentId])).rows;
+    const beforeCredits=await balances();
     const r = (await run((q) =>
       execute(
         q,
@@ -179,11 +184,24 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
       ),
     )) as { unresolvedCount: number };
     assert.equal(r.unresolvedCount, 1);
-    const recipients=new Set<string>();
-    await dispatchUrgent(run,async n=>{recipients.add(n.recipient)});
-    assert.ok(recipients.has(recipient)&&recipients.has(demoId));
-    assert.equal((await db.query("select 1 from lesson_credits c join bookings b on b.id=c.booking_id join vehicles v on b.vehicle_id=v.id where b.id=$1 and c.state='reserved' and vehicle_eligible(v.vehicle_type,v.ops,b.starts_at)",[pickup.bookingId])).rows.length,1);
-    assert.notEqual((await db.query<{vehicle_id:string}>("select vehicle_id from bookings where id=$1",[pickup.bookingId])).rows[0].vehicle_id,vehicleId);
+    assert.deepEqual(await balances(),beforeCredits);
+    const {rows:[replacement]}=await db.query<{registration:string,id:string,eligible:boolean}>(
+      `select v.id,v.registration, (v.status='available' and v.vehicle_type='car'
+       and vehicle_eligible(v.vehicle_type,v.ops,b.occupied_from)) eligible
+       from bookings b join vehicles v on b.vehicle_id=v.id
+       join lesson_credits c on c.booking_id=b.id and c.state='reserved' where b.id=$1`,[pickup.bookingId]);
+    assert.notEqual(replacement.id,vehicleId);
+    assert.equal(replacement.eligible,true);
+    const sent:{recipient:string;message:string}[]=[];
+    const mock=async ({recipient,message}:{recipient:string;message:string})=>{sent.push({recipient,message})};
+    await dispatchUrgent(run,mock);
+    const changed="Your lesson vehicle changed to "+replacement.registration;
+    assert.deepEqual(sent.filter(n=>n.message===changed),[{recipient,message:changed}]);
+    const alert="Breakdown. 1 lessons need manual review.";
+    assert.deepEqual(sent.filter(n=>n.message===alert).map(n=>n.recipient).sort(),[demoId,staffId].sort());
+    const count=sent.length;
+    await dispatchUrgent(run,mock);
+    assert.equal(sent.length,count);
     assert.equal(
       (
         await db.query<{ vehicle_id: string }>(
