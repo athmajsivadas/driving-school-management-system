@@ -87,3 +87,5 @@ New private uploads and mobile signatures are limited to 4 MiB (4,194,304 bytes)
 Staff and admin operations responses include extraWarnings with a learner label, reason and optional pending invoiceId. A missing rate is distinct from an unpaid extra.
 
 Production API requests use a shared Postgres counter per minute. Signing has a separate 30 request budget and other API calls share 240. Exceeding the budget returns 429 with Retry-After. Database failure returns 503. Local demo is exempt. Configure provider-level auth limits separately.
+
+GET /api/operations?view=summary skips admin detail views, including individual lesson feedback, and retains historical report metrics. Staff and instructor scopes are unchanged. Teaching minutes are grouped by instructor name and IST date.

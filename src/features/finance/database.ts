@@ -89,8 +89,11 @@ export function queries(q: Query) {
   async function invoices(id?: string) {
     return rows<Invoice>(
       `select i.id, 'FG-'||invoice_number as number,issued_at "issuedAt",'FirstGear · Pune' school,s.name student,c.name course,i.items,
-   coalesce((select json_agg(json_build_object('paymentId',p.id,'receivedAt',p.received_at,'method',p.method,'amountPaise',p.amount_paise) order by received_at) from payments p where p.invoice_id=i.id),'[]') payments
-   from invoices i join enrollments e on e.id=i.enrollment_id join students s on s.id=e.student_id join courses c on c.id=e.course_id where ($1::uuid is null or i.id=$1) order by issued_at desc`,
+   coalesce(receipts.entries,'[]') payments
+   from invoices i left join (
+     select p.invoice_id,json_agg(json_build_object('paymentId',p.id,'receivedAt',p.received_at,'method',p.method,'amountPaise',p.amount_paise) order by received_at,p.id) entries
+     from payments p where ($1::uuid is null or p.invoice_id=$1) group by p.invoice_id
+   ) receipts on receipts.invoice_id=i.id join enrollments e on e.id=i.enrollment_id join students s on s.id=e.student_id join courses c on c.id=e.course_id where ($1::uuid is null or i.id=$1) order by issued_at desc`,
       id ?? null,
     );
   }

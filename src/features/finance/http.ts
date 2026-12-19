@@ -20,7 +20,7 @@ export async function operations(req: Request, action: string, id?: string) {
       const session = { id: actor, role };
       if (action === "overview")
         return Response.json(
-          { data: await overview(q, session) },
+          { data: await overview(q, session,new URL(req.url).searchParams.get("view")==="summary") },
           { headers: { "Cache-Control": "private, no-store" } },
         );
       const response = await handler(

@@ -5,7 +5,7 @@ import { compliant, currentStatus, day } from "../instructors/resources";
 import { alerts } from "../maintenance/fleet";
 import type { Metrics } from "../analytics/report";
 import type { Completed } from "../payroll/earnings";
-export async function overview(q: Query, actor: Session) {
+export async function overview(q: Query, actor: Session, summary=false) {
   const { rows, one, roster, invoices } = queries(q);
   const now = new Date().toISOString(),
     today = day(now);
@@ -28,7 +28,8 @@ export async function overview(q: Query, actor: Session) {
   });
   if (actor.role === "staff")
     return { role: "staff" as const, ...(await billing()) };
-  const lessons = await rows<{
+  const compact = summary && !instructor;
+  const lessons = compact ? [] : await rows<{
     id: string;
     instructorId: string;
     vehicleId: string;
@@ -49,7 +50,7 @@ export async function overview(q: Query, actor: Session) {
         order by prior.ends_at desc limit 1)), '') feedback from bookings b join vehicles v on v.id=b.vehicle_id join students s on s.id=b.student_id where b.kind <> 'rto' and b.status in ('confirmed','completed') and ($1::uuid is null or b.instructor_id=$1) order by b.starts_at`,
     instructor,
   );
-  const records = await rows<Completed>(
+  const records = compact ? [] : await rows<Completed>(
     `select p.booking_id "bookingId",p.instructor_id "instructorId",p.actual_minutes "actualMinutes",p.rate_paise "ratePaise",p.paid_at "paidAt",b.status,to_char(b.starts_at at time zone 'Asia/Kolkata','YYYY-MM-DD') date from payroll p join bookings b on b.id=p.booking_id where ($1::uuid is null or p.instructor_id=$1)`,
     instructor,
   );
@@ -63,7 +64,7 @@ export async function overview(q: Query, actor: Session) {
       today,
     };
   const data = await roster();
-  const accounts = await billing();
+  const accounts = compact ? {invoices:[],offers:[],extraWarnings,extraPrice:null,enrollments:[]} : await billing();
   // Include RTO blocks in vehicle availability without counting them as lessons.
   const reservations = await rows<{vehicleId:string;startsAt:string;endsAt:string;releasedAt:null}>(
     `select vehicle_id "vehicleId",occupied_from "startsAt",ends_at "endsAt",null "releasedAt"
@@ -80,11 +81,11 @@ export async function overview(q: Query, actor: Session) {
   }>(
     `select id "sourceId",vehicle_id "vehicleId",category,amount_paise "amountPaise",incurred_on::text "incurredOn",coalesce(details->>'notes',details->>'details',details->>'litres'||' L') description from fleet_events order by incurred_on desc`,
   );
-  const usage = await rows<import("../maintenance/fleet").Usage>(
+  const usage = compact ? [] : await rows<import("../maintenance/fleet").Usage>(
     `select id,vehicle_id "vehicleId",actual_driver_id "actualDriverId",instructor_id "instructorId",student_id "studentId",starts_at "startsAt",ends_at "endsAt" from vehicle_usage`,
   );
   const metrics: Metrics = {
-    invoices: accounts.invoices,
+    invoices: compact ? await invoices() : accounts.invoices,
     expenses: history
       .filter((e) => e.category !== "fine")
       .map((e) => ({
@@ -100,15 +101,13 @@ export async function overview(q: Query, actor: Session) {
     enrollments: await rows(
       "select to_char(created_at at time zone 'Asia/Kolkata','YYYY-MM-DD') date from enrollments",
     ),
-    teaching: lessons
-      .filter((l) => l.status === "completed" && (l.actualMinutes ?? 0) > 0)
-      .map((l) => ({
-        name:
-          data.instructors.find((i) => i.id === l.instructorId)?.name ??
-          "Unknown",
-        date: day(l.startsAt),
-        minutes: l.actualMinutes ?? 0,
-      })),
+    teaching: await rows<Metrics["teaching"][number]>(
+      `select i.name,to_char(b.starts_at at time zone 'Asia/Kolkata','YYYY-MM-DD') date,
+        sum(b.actual_minutes)::int minutes
+        from bookings b join instructors i on i.id=b.instructor_id
+        where b.status='completed' and b.kind<>'rto' and b.actual_minutes>0
+        group by i.name,to_char(b.starts_at at time zone 'Asia/Kolkata','YYYY-MM-DD')`
+    ),
     breakdowns: incidents.map((b) => ({
       vehicle:
         data.vehicles.find((v) => v.id === b.vehicle_id)?.registration ??
@@ -135,9 +134,9 @@ export async function overview(q: Query, actor: Session) {
     lessons,
     records,
     reservations,
-    history: history.map((h) => ({ ...h, date: h.incurredOn })),
+    history: compact ? [] : history.map((h) => ({ ...h, date: h.incurredOn })),
     usage,
-    drivingSessions:await rows<{id:string;vehicleId:string;student:string;instructor:string;startsAt:string;endsAt:string;learnerLinked:boolean;instructorLinked:boolean}>(
+    drivingSessions:compact ? [] : await rows<{id:string;vehicleId:string;student:string;instructor:string;startsAt:string;endsAt:string;learnerLinked:boolean;instructorLinked:boolean}>(
       `select b.id,b.vehicle_id "vehicleId",s.name student,i.name instructor,b.starts_at "startsAt",b.ends_at "endsAt",
        s.profile_id is not null "learnerLinked",i.profile_id is not null "instructorLinked"
        from bookings b join students s on s.id=b.student_id join instructors i on i.id=b.instructor_id
@@ -153,7 +152,9 @@ export async function overview(q: Query, actor: Session) {
       activeStudents: (
         await one("select count(*)::int n from students where status='active'")
       ).n,
-      lessonsToday: lessons.filter((l) => day(l.startsAt) === today).length,
+      lessonsToday: compact ? (await one(
+        "select count(*)::int n from bookings where kind<>'rto' and status in ('confirmed','completed') and starts_at>=($1::date::timestamp at time zone 'Asia/Kolkata') and starts_at<(($1::date+1)::timestamp at time zone 'Asia/Kolkata')", today
+      )).n : lessons.filter((l) => day(l.startsAt) === today).length,
       availableVehicles: data.vehicles.filter(
         (v) => compliant(v,today) && currentStatus(v, reservations, now) === "available",
       ).length,

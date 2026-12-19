@@ -262,3 +262,17 @@ test("trial numbering starts at one per learner and excludes cancelled lessons",
   assert.deepEqual(state.lessons.map(l=>l.lessonNumber).sort(),[1,1,1,2,2,2]);
  }finally{await db.close()}
 });
+
+test("compact overview preserves report metrics and does not expose details to unrelated roles",async()=>{
+ const db=await fixture();
+ try{
+   const readView=(role:string,summary:boolean)=>db.transaction(tx=>overview((s,p)=>tx.query(s,p),{id:demoId,role},summary));
+   const full=await readView("admin",false),compact=await readView("admin",true);
+   assert.ok(full.role==="admin"&&compact.role==="admin");
+   assert.deepEqual(compact.metrics,full.metrics);
+   assert.deepEqual(compact.snapshot,full.snapshot);
+   assert.ok(full.enrollments.length>0);
+   assert.equal(compact.enrollments.length,0);
+   await assert.rejects(readView("guardian",true),/FORBIDDEN/);
+ }finally{await db.close()}
+});

@@ -27,11 +27,12 @@ export default function Operations({
     [error, fail] = useState("");
   const [tab, show] = useState("Overview"),
     [choice, select] = useState("");
+  const summary=tab==="Overview";
   const send = sender(token, () => refresh((n) => n + 1));
   useEffect(() => {
     const controller = new AbortController();
     fail("");
-    fetch("/api/operations", {
+    fetch(summary?"/api/operations?view=summary":"/api/operations", {
       headers: { Authorization: "Bearer " + token },
       signal: controller.signal,
     })
@@ -47,7 +48,7 @@ export default function Operations({
         }
       });
     return () => controller.abort();
-  }, [revision, token]);
+  }, [revision, token, summary]);
   const id =
     data?.role === "admin"
       ? choice || data.data.instructors[0]?.id
@@ -102,7 +103,7 @@ export default function Operations({
                   <button
                     key={t}
                     aria-pressed={tab === t}
-                    onClick={() => show(t)}
+                    onClick={() => {if(summary!==(t==="Overview"))set(undefined);show(t)}}
                   >
                     {t}
                   </button>
