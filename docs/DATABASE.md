@@ -69,3 +69,29 @@ The database owner may schedule SELECT firstgear_private.compact_replays() after
 The reminder worker queues fleet date alerts at 30, 7, 1 and 0 days for staff and admins. Licence and fleet dates use Pune time. Breakdown notices can be delivered outside routine delivery hours. Pending pickups remain eligible for a compliant replacement until the lesson starts. RTO vehicles require manual review.
 
 Admin and staff can register and update vehicles via POST /api/operations/vehicles. Staff receive vehicle records through the operations overview. The existing vehicle ops fields hold the paperwork dates and readings. Open breakdowns require repair first.
+
+## Finish migrations
+
+Apply after 20261219130006_replay. New files in order follow.
+
+1. `20261219200001_category.sql`
+2. `20261219200002_ll_reconcile.sql`
+3. `20261219200004_expiry.sql`
+4. `20261219200005_renewal.sql`
+5. `20261219200006_supersede.sql`
+6. `20261219200008_interruptions.sql`
+7. `20261219200009_pickup.sql`
+8. `20261219200010_classes.sql`
+9. `20261219200011_papers.sql`
+10. `20261219200012_movements.sql`
+11. `20261219200013_identity.sql`
+12. `20261219200014_series.sql`
+13. `20261219200015_corrections.sql`
+14. `20261219200016_dues.sql`
+15. `20261219200017_shares.sql`
+
+For an existing deployment, first verify a restorable backup and rehearse against a staging copy. Check for custom RPC changes because guarded function replacements abort on unexpected definitions. Run npm run db:check, inspect node scripts/release-db.mjs sql, then use npm run db:apply during a maintenance window, followed by npm run db:check. The server role must be able to access firstgear_private. Keep this schema outside the exposed API. Never run the seed against hosted data. Verify the owner, staff, teacher, learner and guardian accounts before enabling delivery.
+
+Private tables store interrupted lessons, classroom resources, documents, seller identity, annual counters, corrections, instalments and hashed share tokens. The bills, cashbook and dues views calculate effective charges, net payments and installment balances. The public booking vehicle is nullable only for room sessions. Vehicle ops caches the earliest verified paper date. Archived learner licences preserve attempts. Existing invoice identities remain legacy references. The annual counter advances only on a successful insert.
+
+No new NOT VALID checks were added. Inspect pg_constraint for unvalidated checks from 20261219130004_integrity. Resolve any historical exceptions with the owner, then validate booking_state_known and booking_kind_known on bookings, vehicle_state_known on vehicles and enrollment_state_known on enrollments using ALTER TABLE ... VALIDATE CONSTRAINT individually. Do not discard historical rows. No new environment variables.

@@ -95,3 +95,21 @@ When an operator explicitly enables replay compaction, requests older than the r
 The reminder worker queues fleet date alerts at 30, 7, 1 and 0 days for staff and admins. Licence and fleet dates use Pune time. Breakdown notices can be delivered outside routine delivery hours. Pending pickups remain eligible for a compliant replacement until the lesson starts. RTO vehicles require manual review.
 
 Admin and staff can register and update vehicles via POST /api/operations/vehicles. Staff receive vehicle records through the operations overview. The existing vehicle ops fields hold the paperwork dates and readings. Open breakdowns require repair first.
+
+## Finish workflows
+
+POST /api/desk takes a verified bearer session and JSON with action. Role and actor come from the server. Returns a direct record or list container, with 401 for absent authentication, 403 for denied access and 400 for invalid inputs or conflicting state. Use action read to refresh. Inputs and return fields are defined in src/features/finance/desk.ts. All writes execute in one transaction. Do not automatically retry a desk write without reading state first.
+
+| Actions | Access and input |
+| --- | --- |
+| room, allocate, cancelClass | Office or owner. Resource name and kind, then course enrollment, teacher, room and local start. Cancel by session. |
+| attend | Owner or assigned instructor. Session and minutes from 0 to 30. |
+| paper, download, verify | Office or owner. Multipart paper includes vehicle, kind, expires and file. Download returns base64 and media. Verify by paper UUID. |
+| movement, assignFine | Office or owner. Vehicle, driver, start, end, purpose. Fine, interval and bearer. |
+| issue, plan, balance, remind | Office or owner. Itemised course invoice, two dates per course invoice, student warning flag or invoice notice. |
+| identity, correct, settle | Owner. Seller details, reasoned invoice correction or instructor and month. |
+| share, revoke | Owner. From, to, hours or saved link ID. The secret is returned only on creation. |
+
+POST /api/shared accepts the fragment token as plain text. Success returns from, to and summary. Unknown, revoked, expired and over-limit tokens return 404. Responses are private and uncached. The shared page uses a fragment to keep the token out of URL request logs.
+
+The operations API adds vehicleImpact for staff and owner, reviewed booking IDs on vehicles, and owner-only interruption with incidentId, bookingId, minutes, decision and optional start. The existing payments endpoint keeps its replay key requirement. Intake accepts optional pickupMinutes. The student payments summary permits linked guardians. Practical live scheduling and watches use SQL, trials and completion use the server scheduler.
