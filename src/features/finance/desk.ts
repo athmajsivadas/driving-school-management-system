@@ -1,4 +1,5 @@
 import {allowedSize} from "../enrollment/documents";
+import {charge,paise,totals} from "./ledger";
 import {schedule} from "../bookings/service";
 import {z} from "zod";
 import type {Query} from "../../lib/db";
@@ -80,6 +81,18 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  const identity=z.object({name:label,address:label,state:z.string().regex(/^[A-Z]{2}$/),gstin:z.string().regex(/^[A-Z0-9]{15}$/),phone:z.string().max(20).optional(),email:z.union([z.literal(""),z.email()]).optional(),sac:z.string().regex(/^\d{4,8}$/),warn:z.enum(["yes","no"])}).parse(body);
  return one("update firstgear_private.business set identity_data=$1 returning singleton",JSON.stringify(identity));
  }
+ if(action==="issue"){
+ requireAccess(office);
+ const course=uuid.parse(body.course);
+ const e=await one("select e.price_paise,c.name from enrollments e join courses c on c.id=e.course_id where e.id=$1",course);
+ const rate=z.coerce.number().int().min(0).max(10000);
+ const lines=[charge(e.name==="Refresher"?"refresher":"course",e.price_paise,rate.parse(body.courseBps))];
+ const service=paise(String(body.service)),fees=paise(String(body.government));
+ if(service)lines.push(charge("licence",service,rate.parse(body.serviceBps)));
+ if(fees)lines.push(charge("government",fees,0));
+ if(totals({items:lines,payments:[]}).totalPaise>2147483647)throw Error("LIMIT");
+ return one("insert into invoices(enrollment_id,items,destination) select $1,$2,$3 from firstgear_private.business where identity_data?'sac' returning id",course,JSON.stringify(lines),z.string().regex(/^[A-Z]{2}$/).parse(body.destination));
+ }
  // actions
  requireAccess(action==="read");
  const view:Record<string,unknown>={};
@@ -102,6 +115,7 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  view.history=history;
  }
  if(owner)view.business=await rows("select 'settings' id,identity_data::text label from firstgear_private.business");
+
  // views
  return view;
 }

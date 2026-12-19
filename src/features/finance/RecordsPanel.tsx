@@ -51,6 +51,9 @@ export function Desk({token,role}:{token:string;role:string}){
 {owner&&<><h2>Business identity (two-letter state, GSTIN and service code)</h2>
  <p>{data.business?.[0]?.label}</p>
  {form("Save identity and RTO balance warning","identity",{name:"text",address:"text",state:"text",gstin:"text",sac:"text",phone:"tel",email:"email",warn:"yes|no"})}</>}
+{office&&<><h2>Itemised invoice</h2>
+ <p>Set business details first. Enter destination state code, tax rates in basis points and additional amounts in rupees. Use zero for unused lines.</p>
+ {form("Issue course invoice","issue",{course:"@courses",destination:"text",courseBps:"number",service:"text",serviceBps:"number",government:"text"})}</>}
 {/* forms */}
  </details>
 }

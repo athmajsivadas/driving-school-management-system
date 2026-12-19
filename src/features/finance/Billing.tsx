@@ -34,8 +34,9 @@ export function Billing({invoices,send,enrollments,offers,role,extraPrice,extraW
  <h2 className="text-xl font-semibold">{invoice.school} · Invoice {invoice.number}</h2>
  <p>{invoice.student} · {invoice.course} · {new Date(invoice.issuedAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}</p>
  <table className="w-full text-left"><thead><tr><th>Charge</th><th>Base</th><th>Tax</th></tr></thead><tbody>
- {invoice.items.map((l,i)=><tr key={i}><td>{l.kind}</td><td>{money(l.amountPaise)}</td><td>{money(l.taxPaise)}</td></tr>)}</tbody></table>
- <p>Total {money(t.totalPaise)} · Paid {money(t.paidPaise)}</p><strong>Outstanding {money(t.outstandingPaise)}</strong>
+ {invoice.items.map((l,i)=><tr key={i}><td>{l.kind} {l.code} {l.taxBasisPoints!=null&&l.taxBasisPoints/100+"%"}
+ {l.cgst!=null&&<small className="block">CGST {money(l.cgst)} / SGST {money(l.sgst??0)} / IGST {money(l.igst??0)}</small>}</td><td>{money(l.amountPaise)}</td><td>{money(l.taxPaise)}</td></tr>)}</tbody></table>
+ <p>School {money(t.schoolPaise)} / GST {money(t.taxPaise)} / Government {money(t.governmentPaise)}</p><p>Total {money(t.totalPaise)} · Paid {money(t.paidPaise)}</p><strong>Outstanding {money(t.outstandingPaise)}</strong>
  <h3>Receipts</h3>{invoice.payments.map(p=><p key={p.paymentId}>{p.paymentId} · {p.receivedAt} · {p.method} · {money(p.amountPaise)}</p>)}
  <div className="space-y-4 print:hidden">
  <button className={button} onClick={()=>window.print()}>Print / Save PDF</button>

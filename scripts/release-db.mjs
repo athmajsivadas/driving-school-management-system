@@ -40,6 +40,7 @@ const steps = [
   ["20261219200011_papers", "to_regclass('firstgear_private.papers')"],
   ["20261219200012_movements", "(select 1 from information_schema.columns where table_name='vehicle_usage' and column_name='purpose')"],
   ["20261219200013_identity", "to_regclass('firstgear_private.business')"],
+  ["20261219200014_series", "to_regclass('firstgear_private.series')"],
 ];
 
 const preflight = `

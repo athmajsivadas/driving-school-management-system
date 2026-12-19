@@ -75,3 +75,22 @@ test("identity is owner only and validated",async()=>{
  assert.match((await run({action:"read"}) as any).business[0].label,/Demo road/);
  }finally{await db.close()}
 });
+
+const bill={action:"issue",destination:"MH",courseBps:0,service:"0.05",serviceBps:1000,government:"100"};
+test("invoice sequence survives rollback, retry and split GST rounding",async()=>{
+ const {db,run}=await setup();
+ try{
+ await run(identity);
+ const courses=(await run({action:"read"}) as any).courses;
+ await db.exec("begin; insert into invoices(enrollment_id,items) select id,'[]' from enrollments limit 1; rollback");
+ const attempts=await Promise.allSettled([run({...bill,course:courses[0].id}),run({...bill,course:courses[0].id})]);
+ assert.equal(attempts.filter(a=>a.status==="fulfilled").length,1);
+ await run({...bill,course:courses[1].id,destination:"KA"});
+ const rows=(await db.query<any>("select series_number,items from invoices order by series_number")).rows;
+ assert.match(rows[0].series_number,/\/1$/);
+ assert.match(rows[1].series_number,/\/2$/);
+ assert.equal(rows[0].items[1].cgst,1);
+ assert.equal(rows[1].items[1].igst,1);
+ assert.equal(rows[1].items[2].taxPaise,0);
+ }finally{await db.close()}
+});
