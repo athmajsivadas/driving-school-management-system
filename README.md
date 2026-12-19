@@ -8,9 +8,13 @@ FirstGear needs a shared timetable for 10 instructors, 12 cars and 6 scooters. T
 
 Use Node 24. Run `npm ci` and then `npm run demo`. Open the printed localhost URL. This development-only mode uses an in-memory PGlite database with a fictional admin, three learners and 31 days of shifts. Restarting the process resets all data. Select a learner, date, time and vehicle, then book, move or cancel a lesson.
 
-For a separate empty Supabase development project, apply supabase/migrations in numeric order. The first migration already incorporates the student tables through enrollments from Athul's proposal. Do not rerun those definitions. Keep seed.sql for disposable databases only. Copy .env.example to .env.local and supply the project URL, publishable key and a server-only PostgreSQL connection URL for the table owner. Leave demo mode off. Create an email/password account and a profiles row with the matching auth UUID, display_name and role. Use `npm run dev`. Staff and admin can schedule across active enrollments. Learners require a linked students.profile_id. The server verifies bearer tokens and scopes queries because the database owner bypasses RLS.
+For a new Supabase project, run migrations 001–004 in order in one transaction. Skip projects already configured. Keep seed.sql local. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in .env.local and leave demo mode off. Run npm run dev. Live routes use HTTPS with the signed-in user token. No database password is required. Provision a Supabase Auth account and a matching profiles row with the same UUID and a school role. Learners need students.profile_id linked. The authenticated firstgear_schedule function checks ownership and serializes writes. Never grant anonymous execution.
 
 Run `npm test`, `npm run typecheck` and `npm run build`. The tests use one embedded database. Verify parallel sessions separately before a live deployment.
+
+## Dashboard access
+
+After sign-in, admin, staff, instructor, learner and guardian accounts open /admin, /staff, /instructor, /student and /parent respectively. The firstgear_dashboard function uses the authenticated identity. Link instructors and students with profile_id and guardians with guardian_links. Only staff, admins and learners can open the planner. Local demo mode runs as the fictional admin.
 
 ## Current scope
 

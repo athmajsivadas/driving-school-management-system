@@ -1,0 +1,191 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fixture, demoId, type Query } from "../src/lib/db";
+import { schedule } from "../src/features/bookings/service";
+import {
+  execute,
+  prepareDemo,
+  queries,
+} from "../src/features/finance/database";
+import { overview } from "../src/features/finance/overview";
+import { operations } from "../src/features/finance/http";
+import { schemas, type Action } from "../src/features/finance/api.server";
+test("operations route rejects anonymous requests", async () => {
+  assert.equal(
+    (
+      await operations(
+        new Request("http://localhost/api/operations"),
+        "overview",
+      )
+    ).status,
+    401,
+  );
+});
+test("operations share planner records, payment locks, role checks and incident recovery", async (t) => {
+  const db = await fixture();
+  const run = <T>(fn: (q: Query) => Promise<T>) =>
+    db.transaction((tx) => fn((s, p) => tx.query(s, p)));
+  const actor = { role: "admin", id: demoId };
+  const write = (
+    a: Action,
+    b: unknown,
+    id: string | null = null,
+    k: string = crypto.randomUUID(),
+  ) =>
+    run((q) =>
+      execute(q, actor, a, id, schemas[a].parse(b), k),
+    ) as Promise<any>;
+  try {
+    await run(prepareDemo);
+    await db.query(
+      "update enrollments set terms=jsonb_build_object('taxBasisPoints',0)",
+    );
+    const state = await run((q) => overview(q, actor));
+    assert.equal(state.role, "admin");
+    const enrollmentId = state.enrollments[0].id;
+    const date = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+    const options = () =>
+      run((q) =>
+        schedule(q, demoId, "availability", { date, enrollmentId }),
+      ) as Promise<any>;
+    const slot = (await options()).slots[0];
+    const { bookingId } = await run((q) =>
+      schedule(
+        q,
+        demoId,
+        "bookings",
+        {
+          ...slot,
+          startsAt: new Date(slot.startsAt).toISOString(),
+          enrollmentId,
+        },
+        "book",
+      ),
+    );
+    await t.test(
+      "one payment after retry and rollback on changed amount",
+      async () => {
+        const { invoiceId } = await write("invoices", { enrollmentId });
+        const pay = (amountPaise: number, key: string) =>
+          write("payments", { amountPaise, method: "upi" }, invoiceId, key);
+        const first = await pay(10000, "payment");
+        assert.deepEqual(await pay(10000, "payment"), first);
+        await assert.rejects(pay(20000, "payment"), /KEY_REUSED/);
+        await assert.rejects(pay(2000000, "another"), /OVERPAYMENT/);
+        assert.equal(
+          (await run((q) => queries(q).invoices()))[0].payments.length,
+          1,
+        );
+        await assert.rejects(
+          run((q) =>
+            execute(
+              q,
+              { id: demoId, role: "instructor" },
+              "payments",
+              invoiceId,
+              {},
+              "x",
+            ),
+          ),
+          /FORBIDDEN/,
+        );
+      },
+    );
+    await t.test(
+      "breakdown, duplicate, protected credit and repair",
+      async () => {
+        const incident = () =>
+          write("breakdowns", { details: "Flat tyre" }, slot.vehicleId);
+        const r = await incident();
+        assert.equal(r.unresolvedCount, 1);
+        assert.deepEqual(await incident(), r);
+        assert.equal(
+          (await options()).slots.some(
+            (s: any) => s.vehicleId === slot.vehicleId,
+          ),
+          false,
+        );
+        assert.equal(
+          (
+            await db.query<{ state: string }>(
+              "select state from lesson_credits where booking_id=$1",
+              [bookingId],
+            )
+          ).rows[0].state,
+          "reserved",
+        );
+        assert.equal(
+          (
+            await db.query<{ status: string }>(
+              "select status from bookings where id=$1",
+              [bookingId],
+            )
+          ).rows[0].status,
+          "confirmed",
+        );
+        await write("repair", {
+          breakdownId: r.breakdownId,
+          notes: "Repaired",
+        });
+        assert.ok(
+          (await options()).slots.some(
+            (s: any) => s.vehicleId === slot.vehicleId,
+          ),
+        );
+      },
+    );
+    await t.test("pending leave does not block until approved", async () => {
+      const { id } = await write("leaves", {
+        instructorId: slot.instructorId,
+        startsAt: new Date(slot.startsAt).toISOString(),
+        endsAt: new Date(slot.endsAt).toISOString(),
+        kind: "sick",
+      });
+      assert.equal((await db.query("select * from leaves")).rows.length, 0);
+      await write("decision", { leaveId: id, status: "approved" });
+      assert.equal((await db.query("select * from leaves")).rows.length, 1);
+    });
+    await t.test("fleet costs and directory writes persist", async () => {
+      const { id } = await write("instructors", {
+        name: "Demo",
+        qualifications: ["car"],
+        active: true,
+        phone: "0000000000",
+        experienceYears: 2,
+        preferences: "",
+      });
+      await write("shifts", {
+        instructorId: id,
+        from: date,
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+        start: "06:00",
+        end: "13:00",
+      });
+      const vehicleId = slot.vehicleId;
+      await write("fuel", {
+        vehicleId,
+        amountPaise: 3000,
+        odometer: 123,
+        litres: 2,
+        filledAt: new Date().toISOString(),
+      });
+      await write("service", {
+        vehicleId,
+        amountPaise: 2000,
+        servicedOn: date,
+        notes: "Oil",
+        serviceDueOn: date,
+        serviceDueKm: 5000,
+      });
+      const summary = await run((q) => overview(q, actor));
+      assert.equal(summary.role, "admin");
+      assert.equal(summary.metrics.expenses.length, 2);
+      assert.equal(
+        summary.data.shifts.filter((s) => s.instructorId === id).length,
+        7,
+      );
+    });
+  } finally {
+    await db.close();
+  }
+});
