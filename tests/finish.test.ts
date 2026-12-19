@@ -36,3 +36,12 @@ test("closed courses require a failed RTO test before an extra quote",async()=>{
  assert.equal((await db.query("select 1 from rto_tests t join licences l on l.id=t.licence_id where l.archived_at is not null")).rows.length,1);
  }finally{await db.close()}
 });
+
+import {schemas} from "../src/features/finance/api.server";
+import {permitted} from "../src/features/finance/commands";
+test("interruption decisions require owner and valid minutes",()=>{
+ const data={bookingId:crypto.randomUUID(),incidentId:crypto.randomUUID(),minutes:10,decision:"close"};
+ assert.ok(schemas.interruption.safeParse(data).success);
+ assert.ok(!schemas.interruption.safeParse({...data,minutes:-1}).success);
+ assert.equal(permitted("staff","interruption"),false);
+});

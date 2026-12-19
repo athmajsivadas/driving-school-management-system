@@ -343,7 +343,7 @@ export async function execute(
     },
   };
   const store: Store = { roster, transaction: (run) => run(tx) };
-  if (!["extraPrice","extras", "payments", "breakdowns", "repair", "settlePayroll", "capacity", "usage"].includes(action))
+  if (!["interruption","extraPrice","extras", "payments", "breakdowns", "repair", "settlePayroll", "capacity", "usage"].includes(action))
     return service(store, actor)(action, target, body, key);
   if (!key) throw Error("INVALID_INPUT");
   return once(
@@ -353,6 +353,37 @@ export async function execute(
     action + "/" + target,
     body as Record<string, unknown>,
     async () => {
+      if(action==="interruption"){
+        const input=body as {bookingId:string;incidentId:string;minutes:number;decision:string;start?:string};
+        const b=await one(`select b.*,i.hourly_rate_paise,v.vehicle_type,
+          floor(extract(epoch from b.ends_at-b.starts_at)/60)::int duration,
+          floor(extract(epoch from d.reported_at-b.starts_at)/60)::int elapsed
+          from bookings b join instructors i on i.id=b.instructor_id join vehicles v on v.id=b.vehicle_id
+          join breakdowns d on d.vehicle_id=b.vehicle_id and d.reported_at>=b.starts_at and d.reported_at<b.ends_at
+          where b.id=$1 and d.id=$2 and b.status='confirmed' and b.kind='practical' for update of b`,input.bookingId,input.incidentId);
+        if(input.minutes>b.elapsed || (input.minutes && b.hourly_rate_paise==null))throw Error("INVALID_INPUT");
+        const credit=await one("select id from lesson_credits where booking_id=$1 and state='reserved' for update",b.id);
+        await q("update bookings set status=$2,actual_minutes=$3 where id=$1",[b.id,input.minutes?"completed":"cancelled",input.minutes]);
+        if(input.minutes)await q("insert into payroll(booking_id,instructor_id,actual_minutes,rate_paise) values($1,$2,$3,$4)",[b.id,b.instructor_id,input.minutes,b.hourly_rate_paise]);
+        let continuation=null;
+        if(input.decision!=="close"){
+          if(input.decision==="reschedule"&&!input.start)throw Error("INVALID_INPUT");
+          const start=input.decision==="replace"?new Date().toISOString():input.start;
+          const next=await one(`with t as (select $1::timestamptz a,$1::timestamptz+make_interval(mins=>$2) z)
+            insert into bookings(student_id,enrollment_id,instructor_id,vehicle_id,starts_at,ends_at,kind)
+            select $3,$4,$5,v.id,a,z,'extra' from t cross join vehicles v
+            where v.vehicle_type=$6 and v.id<>$7 and v.status='available' and vehicle_eligible(v.vehicle_type,v.ops,a)
+            and a>=now() and (a at time zone 'Asia/Kolkata')::time>='06:00' and z<=date_trunc('day',a,'Asia/Kolkata')+interval '20 hours'
+            and exists(select from shifts where instructor_id=$5 and starts_at<=a and ends_at>=z)
+            and not exists(select from leaves where instructor_id=$5 and starts_at<z and ends_at>a)
+            and not exists(select from bookings where status='confirmed' and (student_id=$3 or instructor_id=$5 or vehicle_id=v.id) and occupied_from<z and ends_at>a)
+            order by registration limit 1 returning id`,start,b.duration-input.minutes,b.student_id,b.enrollment_id,b.instructor_id,b.vehicle_type,b.vehicle_id);
+          continuation=next.id;
+        }
+        await q("update lesson_credits set state=$2,booking_id=$3 where id=$1",[credit.id,input.minutes||continuation?"consumed":"available",input.minutes||continuation?b.id:null]);
+        await q("insert into firstgear_private.interruptions(booking_id,incident_id,actor,decision,taught,continuation) values($1,$2,$3,$4,$5,$6)",[b.id,input.incidentId,actor.id,input.decision,input.minutes,continuation]);
+        return {continuation};
+      }
       if(action==="extraPrice"){
         const {pricePaise,taxBps}=body as {pricePaise:number;taxBps:number};
         return one(`insert into extra_lesson_price(price_paise,tax_bps,updated_by) values($1,$2,$3)

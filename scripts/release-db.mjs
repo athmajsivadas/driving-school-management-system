@@ -34,6 +34,7 @@ const steps = [
   ["20261219200004_expiry", "nullif(strpos(pg_get_functiondef('firstgear_private.school_action(uuid,text,jsonb,text)'::regprocedure),'::date>least(l.expires_on'),0)"],
   ["20261219200005_renewal", "to_regclass('public.current_licence')"],
   ["20261219200006_supersede", "to_regprocedure('firstgear_private.clear_vehicle_notice()')"],
+  ["20261219200008_interruptions", "to_regclass('firstgear_private.interruptions')"],
 ];
 
 const preflight = `

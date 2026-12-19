@@ -16,6 +16,7 @@ export const schemas={
     photoPath:z.string().regex(/^breakdowns\/[a-f0-9-]+\/[a-f0-9-]+\.(jpg|png|webp)$/).optional()}),
   instructors:z.strictObject({id:uuid.optional(),name:text,phone,active:z.boolean(),womanInstructor:z.boolean().optional(),
     qualifications:z.array(category).min(1).max(2),preferences:z.string().max(500),hourlyRatePaise:z.number().int().min(0).max(2147483647).optional(),experienceYears:z.number().int().min(0).max(80)}),
+  interruption:z.strictObject({bookingId:uuid,incidentId:uuid,minutes:z.number().int().nonnegative(),decision:z.enum(['replace','reschedule','close']),start:instant.optional()}),
   vehicleImpact:z.strictObject({id:uuid}),
   vehicles:z.strictObject({reviewed:z.array(uuid).optional(),id:uuid.optional(),registration:text,model:text,vehicleType:category,dualControl:z.boolean(),
     odometer:z.number().int().nonnegative().max(2147483647),insurance:text,insuranceExpiresOn:date,documentExpiresOn:date,serviceDueOn:date,
