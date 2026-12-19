@@ -211,3 +211,27 @@ test("operations share planner records, payment locks, role checks and incident 
     await db.close();
   }
 });
+
+test("extra lesson requires a current quote and grants a single credit on settlement", async () => {
+  const db = await fixture();
+  try {
+    await db.exec("set school.extra_paise='45000'; update enrollments set terms=jsonb_build_object('taxBasisPoints',1000); update lesson_credits set state='consumed'");
+    const actor={role:"staff",id:demoId};
+    const run=(action:Action,body:unknown,target:string|null=null,key:string=crypto.randomUUID()) =>
+      db.transaction(tx=>execute((s,p)=>tx.query(s,p),actor,action,target,schemas[action].parse(body),key)) as Promise<any>;
+    const enrollmentId=(await db.query<{id:string}>("select id from enrollments limit 1")).rows[0].id;
+    const order={enrollmentId,confirmed:true,amountPaise:49500};
+    await assert.rejects(run("extras",{...order,amountPaise:1}));
+    const key=crypto.randomUUID();
+    const {invoiceId}=await run("extras",order,null,key);
+    assert.equal((await run("extras",order,null,key)).invoiceId,invoiceId);
+    await assert.rejects(run("extras",order));
+    const count=async()=> (await db.query("select * from lesson_credits where source='extra' and state='available'")).rows.length;
+    await run("payments",{method:"cash",amountPaise:45000},invoiceId);
+    assert.equal(await count(),0);
+    const pay=()=>run("payments",{method:"cash",amountPaise:4500},invoiceId,"settlement-123");
+    await pay();
+    await pay();
+    assert.equal(await count(),1);
+  } finally { await db.close(); }
+});

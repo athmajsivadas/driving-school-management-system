@@ -9,6 +9,7 @@ const text=z.string().trim().min(1).max(1000)
 const instant=z.iso.datetime({offset:true})
 export const schemas={
   resources:z.strictObject({date,vehicleType:category}),
+  extras:z.strictObject({enrollmentId:uuid,confirmed:z.literal(true),amountPaise:positive}),
   payments:z.strictObject({amountPaise:positive,method:z.enum(['cash','upi','card'])}),
   breakdowns:z.strictObject({details:text,location:text.optional(),severity:z.enum(['minor','major','critical']).optional(),
     photoPath:z.string().regex(/^breakdowns\/[a-f0-9-]+\/[a-f0-9-]+\.(jpg|png|webp)$/).optional()}),

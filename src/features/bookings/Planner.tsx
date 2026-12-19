@@ -40,7 +40,9 @@ export default function Planner({ token }: { token: string }) {
   const [data, setData] = useState<Schedule>();
   const [date, setDate] = useState(day(1));
   const [id, select] = useState("");
-  const [slots, setSlots] = useState<Slot[]>();
+  const [allSlots, setSlots] = useState<Slot[]>();
+  const [preferred, prefer] = useState("");
+  const slots = allSlots?.filter(s => !preferred || s.instructorId === preferred);
   const [choice, choose] = useState<Slot>();
   const [moving, move] = useState<Lesson>();
   const [message, tell] = useState("");
@@ -103,7 +105,7 @@ export default function Planner({ token }: { token: string }) {
     if (
       old &&
       !confirm(
-        (Date.parse(old.starts_at) - Date.now() < 10800000
+        (old.enrollment_id && Date.parse(old.starts_at) - Date.now() < 10800000
           ? "Late change. This consumes the original credit. "
           : "") + (cancel ? "Cancel lesson?" : "Move lesson?"),
       )
@@ -117,7 +119,7 @@ export default function Planner({ token }: { token: string }) {
           : moving
             ? "bookings/" + moving.id + "/move"
             : "bookings",
-        cancel ? {} : { ...choice, enrollmentId: id },
+        cancel ? (cancel.enrollment_id ? {} : {kind:"trial"}) : { ...choice, enrollmentId: id },
       );
       tell(
         cancel
@@ -192,6 +194,13 @@ export default function Planner({ token }: { token: string }) {
                     <h3>Available times</h3>
                     <span>{times.length} slots</span>
                   </div>
+                  <label>Preferred instructor
+                    <select value={preferred} onChange={e=>{prefer(e.target.value); choose(undefined);}}>
+                      <option value="">Any available instructor</option>
+                      {preferred && !allSlots?.some(s=>s.instructorId===preferred) && <option value={preferred}>Preferred instructor unavailable</option>}
+                      {[...new Map(allSlots?.map(s=>[s.instructorId,s.instructor])).entries()].map(([id,name])=><option key={id} value={id}>{name}</option>)}
+                    </select>
+                  </label>
                   {!slots ? (
                     <p>{date ? "Checking shifts…" : "Choose a date."}</p>
                   ) : !times.length ? (
@@ -271,7 +280,11 @@ export default function Planner({ token }: { token: string }) {
                     {l.instructor} · {l.registration}
                   </p>
                   {!l.enrollment_id ? (
-                    <p>Trial lesson</p>
+                    <div className="actions">
+                      <p>Trial lesson</p>
+                      {["admin","staff"].includes(data.profile.role) &&
+                        <button disabled={busy} onClick={() => submit(l)}>Cancel trial</button>}
+                    </div>
                   ) : (
                     <div className="actions">
                       <button

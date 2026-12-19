@@ -71,6 +71,13 @@ export function numeric(
           : kind === "money"
             ? "[0-9]+([.][0-9]{1,2})?"
             : "[0-9]+([.][0-9]{1,3})?",
+    onKeyDown: (e) => {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 &&
+          !insert(e.currentTarget, e.key)) e.preventDefault();
+    },
+    onDrop: (e) => {
+      if (!accepts(kind, e.dataTransfer.getData("text"))) e.preventDefault();
+    },
     onBeforeInput: (e) => {
       const text = (e as unknown as { data?: string }).data;
       if (text && !insert(e.currentTarget, text)) e.preventDefault();

@@ -44,6 +44,9 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
     const date = day(2);
     const options = await book("availability", { ...trial, date });
     const slot = JSON.parse(JSON.stringify(options.slots[0]));
+    const original = await book("bookings", { ...trial, ...slot });
+    const cancelled = await book("bookings/"+original.bookingId+"/cancel",{kind:"trial"});
+    assert.equal(cancelled.creditConsumed,false);
     const { bookingId } = await book("bookings", { ...trial, ...slot });
     await assert.rejects(
       book("bookings", { ...trial, ...slot }),

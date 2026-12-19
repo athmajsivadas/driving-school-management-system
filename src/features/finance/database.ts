@@ -4,9 +4,26 @@ import type { Transaction, Store } from "../instructors/service.server";
 import type { Roster } from "../instructors/resources";
 import { report, type Incident, type Result } from "../vehicles/incidents";
 import { once, permitted } from "./commands";
-import { validatePayment, type Invoice } from "./ledger";
+import { charge, validatePayment, type Invoice } from "./ledger";
 import type { Session, Action } from "./api.server";
 import { service } from "../instructors/service.server";
+
+export async function extraOffers(q: Query) {
+  const { rows } = queries(q);
+  const offers = await rows(`select e.id,s.name||' · '||c.name label,e.terms,
+    coalesce(nullif(current_setting('school.extra_paise',true),''),$1)::int price
+    from enrollments e join students s on s.id=e.student_id join courses c on c.id=e.course_id
+    where e.status='active' and s.status='active'
+    and not exists(select 1 from lesson_credits where enrollment_id=e.id and state='available')
+    and not exists(select 1 from invoices i where i.enrollment_id=e.id and i.is_extra
+      and not exists(select 1 from lesson_credits where extra_invoice_id=i.id))`, demo ? '45000' : null);
+  return offers.flatMap(({id,label,terms,price}) => {
+    const tax = terms.taxBasisPoints ?? (demo ? 0 : undefined);
+    if (!Number.isInteger(tax) || tax < 0 || !price || price < 0) return [];
+    const item = charge("extra",price,tax);
+    return [{id,label,item,amountPaise:price + item.taxPaise}];
+  });
+}
 
 export function queries(q: Query) {
   async function rows<T = Record<string, any>>(
@@ -216,7 +233,7 @@ export async function execute(
     async issueInvoiceOnce(id, items) {
       return (
         await one(
-          "insert into invoices(enrollment_id,items) values($1,$2) on conflict(enrollment_id) do update set enrollment_id=excluded.enrollment_id returning id",
+          "insert into invoices(enrollment_id,items) values($1,$2) on conflict(enrollment_id) where not is_extra do update set enrollment_id=excluded.enrollment_id returning id",
           id,
           JSON.stringify(items),
         )
@@ -276,7 +293,7 @@ export async function execute(
     },
   };
   const store: Store = { roster, transaction: (run) => run(tx) };
-  if (!["payments", "breakdowns", "repair"].includes(action))
+  if (!["extras", "payments", "breakdowns", "repair"].includes(action))
     return service(store, actor)(action, target, body, key);
   if (!key) throw Error("INVALID_INPUT");
   return once(
@@ -286,6 +303,17 @@ export async function execute(
     action + "/" + target,
     body as Record<string, unknown>,
     async () => {
+      if (action === "extras") {
+        const order = body as { enrollmentId:string; amountPaise:number; confirmed:boolean };
+        const offer = (await extraOffers(q)).find(o => o.id === order.enrollmentId);
+        if (!offer || !order.confirmed || offer.amountPaise !== order.amountPaise)
+          throw Error("INVALID_INPUT");
+        const invoice = await one(
+          "insert into invoices(enrollment_id,items,is_extra) values($1,$2,true) returning id",
+          offer.id, JSON.stringify([offer.item]),
+        );
+        return {invoiceId:invoice.id};
+      }
       if (action === "payments" && target) {
         await one("select id from invoices where id=$1 for update", target);
         const { method, amountPaise } = body as {
@@ -304,6 +332,8 @@ export async function execute(
           method,
           actor.id,
         );
+        if (outstandingPaise === 0)
+          await q("insert into lesson_credits(enrollment_id,source,extra_invoice_id) select enrollment_id,'extra',id from invoices where id=$1 and is_extra on conflict(extra_invoice_id) do nothing",[target]);
         return { paymentId: p.id, outstandingPaise };
       }
       if (action === "repair") {
@@ -368,7 +398,7 @@ export async function execute(
           async reassign(v, incident) {
             const outcomes = [];
             const affected = await rows(
-              `select b.*,s.profile_id,b.starts_at>now() upcoming from bookings b join students s on s.id=b.student_id where b.vehicle_id=$1 and b.status='confirmed' and b.ends_at>now() order by b.starts_at`,
+              `select b.*,s.profile_id,b.occupied_from>now() upcoming from bookings b join students s on s.id=b.student_id where b.vehicle_id=$1 and b.status='confirmed' and b.ends_at>now() order by b.starts_at`,
               v,
             );
             for (const b of affected) {
@@ -378,10 +408,10 @@ export async function execute(
                       await rows(
                         `select id,registration from vehicles v where status='available'
                 and vehicle_type=(select vehicle_type from vehicles where id=$1)
-                and not exists(select 1 from bookings where vehicle_id=v.id and status='confirmed' and starts_at<$3 and ends_at>$2)
+                and not exists(select 1 from bookings where vehicle_id=v.id and status='confirmed' and occupied_from<$3 and ends_at>$2)
                 order by registration limit 1`,
                         v,
-                        b.starts_at,
+                        b.occupied_from,
                         b.ends_at,
                       )
                     )[0]
