@@ -38,6 +38,7 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  return one("update bookings set status='cancelled' where id=$1 and room_id is not null and starts_at>now() and status='confirmed' returning id",uuid.parse(body.session));
  }
  if(action==="attend"){
+ requireAccess(owner||role==="instructor");
  const id=uuid.parse(body.session);
  await one("select id from bookings where id=$1 and room_id is not null",id);
  const actualMinutes=z.coerce.number().int().min(0).max(30).parse(body.minutes);

@@ -184,3 +184,22 @@ test("aggregate snapshot hides identities, rejects unrelated creation, revoked, 
  assert.equal(await read(),null);
  }finally{await db.close()}
 });
+
+import {billingSummary} from "../src/features/students/billing";
+test("a guardian can read only linked bills and staff cannot execute owner commands",async()=>{
+ const {db,other,run}=await setup();
+ try{
+ await run(identity);
+ const course=(await run({action:"read"}) as any).courses[0].id;
+ await run({...bill,course});
+ const id=(await db.query<{student_id:string}>("select student_id from enrollments where id=$1",[course])).rows[0].student_id;
+ await db.query("update profiles set role='guardian' where id=$1",[other]);
+ const read=()=>db.transaction(tx=>billingSummary((s,p)=>tx.query(s,p),other,id));
+ assert.equal((await read()).invoiceCount,0);
+ await db.query("insert into guardian_links(guardian_id,student_id) values($1,$2)",[other,id]);
+ assert.equal((await read()).invoiceCount,1);
+ await db.query("update profiles set role='staff' where id=$1",[other]);
+ for(const action of ["identity","correct","share","revoke","settle","attend"])await assert.rejects(run({action},other));
+ assert.equal("payroll" in await run({action:"read"},other),false);
+ }finally{await db.close()}
+});
