@@ -39,6 +39,11 @@ export async function POST(req: Request) {
     return reply({ data: await transaction((q) => signing(q, token, bytes)) });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
+    if (code === "INCOMPLETE_TERMS")
+      return reply(
+        { error: { message: "Enrollment terms are incomplete or inconsistent. Ask staff to check the agreement before signing." } },
+        422,
+      );
     const expired = ["EXPIRED", "ALREADY_COLLECTED"].includes(code);
     return reply(
       {

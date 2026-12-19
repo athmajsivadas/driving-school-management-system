@@ -155,6 +155,21 @@ actor = staff;
 assert.equal((await postDoc("verify")).status, 200);
 actor = null;
 assert.equal((await fetch("/api/enquiries")).status, 401);
+// The proposal fixture changes Car + Licence to 22 x 50. Render its revised terms too.
+const {default:Sign}=await import("../../app/sign/page.tsx");
+const {signing}=await import("../enrollment/signing.server.ts");
+Object.assign(globalThis,{history:win.history,location:win.location});
+for (const [course,minutes,count] of [["Two-Wheeler",30,10],["Car Learner",45,20],["Car + Licence",50,22],["Refresher",60,1]]) {
+  cleanup();
+  const {rows:[terms]}=await db.query("select to_jsonb(c) terms,price_paise,practical_count,duration_minutes from courses c where name=$1",[course]);
+  const mockQuery=async()=>({rows:[{...terms,name:"Test learner"}]});
+  const preview=await signing(mockQuery,"test");
+  globalThis.fetch=async()=>Response.json({data:preview});
+  render(React.createElement(Sign));
+  await screen.findByText(count+" "+(count===1?"lesson":"lessons")+" of "+minutes+" minutes");
+  assert.ok(screen.getByText(t=>t.startsWith(course+" ·")));
+}
+cleanup();
 await db.close();
 win.close();
 console.log(

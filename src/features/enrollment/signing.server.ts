@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { allowedSize } from "./documents";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Query } from "../../lib/db";
@@ -21,30 +22,43 @@ export async function invite(q: Query, actor: string, enrollmentId: string) {
   return { token, expiresAt: rows[0].expires_at };
 }
 
+const positive = z.number().int().positive();
+const agreement = z.object({
+  name: z.string().trim().min(1),
+  course: z.string().trim().min(1),
+  pricePaise: positive,
+  lessons: positive,
+  minutes: positive,
+  benefits: z.string().trim().min(1),
+});
+
 // Opening the link checks its validity. Submitting the signature also uses up the single-use link.
 export async function signing(q: Query, token: string, signature?: Uint8Array) {
   const hash = digest(token);
   const {
     rows: [entry],
   } = await q(
-    `select r.enrollment_id,r.requested_by,e.student_id,s.name,e.price_paise,e.practical_count,e.terms
+    `select r.enrollment_id,r.requested_by,e.student_id,s.name,e.price_paise,e.practical_count,e.duration_minutes,e.terms
     from firstgear_private.signature_requests r join enrollments e on e.id=r.enrollment_id
     join students s on s.id=e.student_id join profiles p on p.id=r.requested_by
     where token_hash=$1 and expires_at>now() and e.status='active' and p.role in ('admin','staff')
     and not exists (select from documents where enrollment_id=e.id and kind='Signature')
-    for update of r`,
+    for update of r,e`,
     [hash],
   );
   if (!entry) throw Error("EXPIRED");
-  if (!signature)
-    return {
-      name: entry.name,
-      course: entry.terms.name,
-      pricePaise: entry.price_paise,
-      lessons: entry.practical_count,
-      minutes: entry.terms.durationMinutes,
-      benefits: entry.terms.benefits,
-    };
+  // The enrollment snapshot is raw PostgreSQL JSON, unlike the camel-cased profile.
+  const terms = agreement.safeParse({
+    name: entry.name,
+    course: entry.terms?.name,
+    pricePaise: entry.price_paise,
+    lessons: entry.practical_count,
+    minutes: entry.terms?.duration_minutes ?? entry.terms?.durationMinutes,
+    benefits: entry.terms?.benefits,
+  });
+  if (!terms.success || terms.data.minutes !== entry.duration_minutes)
+    throw Error("INCOMPLETE_TERMS");
+  if (!signature) return terms.data;
   if (
     signature.length < 33 ||
     !allowedSize(signature.length) ||

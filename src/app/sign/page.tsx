@@ -73,7 +73,7 @@ export default function Sign() {
             {terms.course} · {rupees(terms.pricePaise)}
           </p>
           <p>
-            {terms.lessons} lessons of {terms.minutes} minutes
+            {terms.lessons} {terms.lessons === 1 ? "lesson" : "lessons"} of {terms.minutes} minutes
           </p>
           <p>{terms.benefits}</p>
           <label>

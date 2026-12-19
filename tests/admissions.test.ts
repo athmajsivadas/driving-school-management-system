@@ -152,7 +152,9 @@ test("age cutoff in Pune and guardian details, reusable proof, single-use phone 
       run((q) => signing(q, old.token)),
       /EXPIRED/,
     );
-    assert.equal((await run((q) => signing(q, token))).course, "Car Learner");
+    const preview = await run((q) => signing(q, token));
+    assert.equal(preview.course, "Car Learner");
+    assert.equal(preview.minutes, 45);
     await assert.rejects(
       run((q) => signing(q, token, new Uint8Array(3))),
       /INVALID/,
@@ -161,6 +163,15 @@ test("age cutoff in Pune and guardian details, reusable proof, single-use phone 
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
       "base64",
     );
+    const {rows:[saved]} = await db.query<{terms:Record<string,unknown>}>(
+      "select terms from enrollments where id=$1", [enrollmentId]);
+    for (const field of ["duration_minutes", "name", "benefits"]) {
+      await db.query("update enrollments set terms=$1::jsonb - $2::text where id=$3",
+        [JSON.stringify(saved.terms),field,enrollmentId]);
+      await assert.rejects(run(q=>signing(q,token)), /INCOMPLETE_TERMS/);
+      await assert.rejects(run(q=>signing(q,token,png)), /INCOMPLETE_TERMS/);
+    }
+    await db.query("update enrollments set terms=$1 where id=$2",[JSON.stringify(saved.terms),enrollmentId]);
     await run((q) => signing(q, token, png));
     await assert.rejects(
       run((q) => signing(q, token, png)),
