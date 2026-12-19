@@ -5,6 +5,7 @@ import { local, api, type Profile } from "./client";
 import { Dashboard } from "../student-dashboard/Dashboard";
 import { Attendance, LinkedProgress } from "../training/Training";
 import { useEffect,type ReactNode } from "react";
+// Use the server's list of linked students and assigned lessons to decide which records to show.
 export function Access({
   children,
   book,
@@ -115,6 +116,7 @@ export function Access({
     </div>
   );
 }
+// Link a verified guardian account to a learner so the parent can view that learner's progress.
 export function GuardianLinks({
   profile,
   reload,

@@ -5,6 +5,7 @@ import { compliant, currentStatus, day } from "../instructors/resources";
 import { alerts } from "../maintenance/fleet";
 import type { Metrics } from "../analytics/report";
 import type { Completed } from "../payroll/earnings";
+// Build the operations response for this role. Staff, instructors and owners need different records.
 export async function overview(q: Query, actor: Session, summary=false) {
   const { rows, one, roster, invoices } = queries(q);
   const now = new Date().toISOString(),

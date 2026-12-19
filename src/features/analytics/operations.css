@@ -1,3 +1,4 @@
+/* The .operations prefix keeps these layout and control styles inside the operations workspace. */
 .operations main {
   max-width: 1280px;
   padding-top: 20px;

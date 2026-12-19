@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Query } from "./db";
 
+// Count requests against the configured limit before the API handler starts its main work.
 export async function allowRequest(q:Query,req:Request){
  const signing = new URL(req.url).pathname.replace(/\/$/,"")==="/api/documents/sign";
  const header=process.env.VERCEL==="1"?"x-real-ip":process.env.FIRSTGEAR_TRUSTED_IP_HEADER;

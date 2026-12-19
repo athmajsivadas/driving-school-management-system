@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+// Keep the selected preference in React state and show only matching instructors and time slots.
 export function useInstructorFilter<
   T extends {
     instructorId: string;
@@ -8,6 +9,7 @@ export function useInstructorFilter<
   },
 >(available: T[] | undefined, reset?: () => void) {
   const [preferred, setPreferred] = useState("");
+  // Map uses the instructor ID as a key so each instructor appears once across all available slots.
   const names = new Map(available?.map((s) => [s.instructorId, s.instructor]));
   const preference =
     preferred === "woman" ? "woman" : preferred ? "specific" : "any";

@@ -23,6 +23,7 @@ type Props = {
   openTrial: (studentId: string, courseId: string) => void;
   onEnrolled: (receipt: Receipt) => void;
 };
+// Keep the enquiry being edited separate from the saved directory until the user submits the form.
 export function Intake(props: Props) {
   const { data, state, reload } = useData<Directory>("enquiries");
   const [query, search] = useState(""),

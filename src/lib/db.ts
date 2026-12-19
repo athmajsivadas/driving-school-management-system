@@ -5,6 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 export const demo =
   process.env.NODE_ENV === "development" && process.env.FIRSTGEAR_DEMO === "1";
 export const demoId = "00000000-0000-4000-8000-000000000001";
+// Load feature tables in dependency order so the local fixture matches the application's queries.
 const demoMigrations = [
   "005_operations",
   "006_learning",
@@ -24,6 +25,7 @@ const demoMigrations = [
   "20261219130006_replay",
 ];
 
+// Tests and demo mode build a temporary school in memory using PGlite and fictional records.
 export async function fixture() {
   const db = new PGlite();
   for (const path of ["migrations/001_core", "migrations/002_schedule", "seed"])
@@ -47,6 +49,7 @@ export type Query = (
   text: string,
   args?: unknown[],
 ) => Promise<{ rows: Record<string, any>[] }>;
+// Callers receive a query function tied to one transaction. A failure rolls back all its writes together.
 export async function transaction<T>(run: (q: Query) => Promise<T>) {
   if (demo) {
     // Next dev retains globals across edits. Never reuse a pre-migration fixture.
@@ -69,6 +72,7 @@ export async function transaction<T>(run: (q: Query) => Promise<T>) {
   return runTransaction(client,run);
 }
 
+// Use one database connection from BEGIN through COMMIT so related writes succeed or fail together.
 export async function runTransaction<T>(
   client: Pick<import("pg").PoolClient,"query"|"release">,
   run: (q:Query)=>Promise<T>,
@@ -77,6 +81,7 @@ export async function runTransaction<T>(
   try {
     await client.query("BEGIN");
     await client.query("set local statement_timeout = '20s'");
+    // A configured course tax applies to this transaction only. A pooled connection may later serve another request.
     const tax = process.env.FIRSTGEAR_COURSE_TAX_BPS;
     if (tax) {
       if (!/^\d+$/.test(tax) || Number(tax) > 10000)
@@ -93,6 +98,7 @@ export async function runTransaction<T>(
     catch { discard = new Error("Rollback failed"); }
     throw e;
   } finally {
+    // Discard the connection if rollback failed so the next request cannot inherit a broken transaction.
     client.release(discard);
   }
 }

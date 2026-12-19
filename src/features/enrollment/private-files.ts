@@ -28,6 +28,7 @@ export async function saveDocument(
   return receipt;
 }
 
+// Check who may read this document before returning private file contents.
 export async function readDocument(
   q: Query,
   actor: string,

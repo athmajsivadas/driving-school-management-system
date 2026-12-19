@@ -1,3 +1,4 @@
+// Independent database sessions compete for the same lesson slots to check for double bookings.
 const { Client } = require("pg"),
   fs = require("fs"),
   assert = require("node:assert/strict");

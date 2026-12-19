@@ -17,11 +17,13 @@ const formats = {
   money: /^\d*(?:\.\d{0,2})?$/,
   litres: /^\d*(?:\.\d{0,3})?$/,
 };
+// Check whether the proposed text is allowed for this kind of numeric input.
 export function accepts(kind: Kind, value: string) {
   return formats[kind].test(value);
 }
 
 // Reject the whole invalid insertion. Never turn a pasted "1e3" into "13".
+// Provide reusable input rules for fields such as phone numbers, prices and distances.
 export function numeric(
   kind: Kind,
   min = 0,

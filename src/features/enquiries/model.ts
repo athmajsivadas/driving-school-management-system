@@ -35,6 +35,7 @@ export type Receipt = {
   availableCredits: number;
 };
 export const instant = z.string().datetime({ offset: true });
+// Build the trial booking details from the enquiry so staff can reuse the same learner information.
 export function trialRequest(
   studentId: string,
   courseId: string,

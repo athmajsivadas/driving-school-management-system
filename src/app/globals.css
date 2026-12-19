@@ -1,3 +1,4 @@
+/* Shared layout and colors start here. A selector such as .row targets elements with that class. */
 @import "tailwindcss";
 body {
   background: #f3f6fa;

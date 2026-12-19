@@ -4,12 +4,14 @@ import { useInstructorFilter } from "./InstructorFilter";
 import { useState, useEffect } from "react";
 
 import { CalendarDays, ArrowRight, Clock3, CarFront } from "lucide-react";
+// Shift to Indian time before extracting the date. One day contains 86,400,000 milliseconds.
 const day = (n: number) =>
   new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10);
 const pretty = (s: string, opts: Intl.DateTimeFormatOptions) =>
   new Date(s).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...opts });
 const time = (s: string) =>
   pretty(s, { hour: "2-digit", minute: "2-digit", hour12: false });
+// A slot is one possible pairing of an instructor and vehicle for a start and end time.
 type Slot = {
   womanInstructor?: boolean;
   startsAt: string;
@@ -19,6 +21,7 @@ type Slot = {
   vehicle: string;
   instructor: string;
 };
+// A saved lesson has a booking ID, which is needed to move or cancel it.
 type Lesson = {
   instructor_preference: "specific" | "woman" | "any";
   instructor_id: string;
@@ -42,7 +45,9 @@ type Schedule = {
   }[];
   lessons: Lesson[];
 };
+// The planner combines saved lessons with a temporary selection. Only a successful API call reserves it.
 export default function Planner({ token }: { token: string }) {
+  // useState gives us the current schedule and a setter that tells React to redraw after a change.
   const [data, setData] = useState<Schedule>();
   const [date, setDate] = useState(day(1));
   const [id, select] = useState("");
@@ -51,13 +56,17 @@ export default function Planner({ token }: { token: string }) {
   const [moving, move] = useState<Lesson>();
   const [message, tell] = useState("");
   const [busy, setBusy] = useState(false);
+  // Changing this counter tells the effects below to reload after a booking action.
   const [rev, bump] = useState(0);
   const [wanted, want] = useState("07:00");
   const [missed, miss] = useState("");
   const [start, pick] = useState("");
+  // The dropdown stores an ID. Find the matching record to display the course and remaining credits.
   const enrollment = data?.enrollments.find((e) => e.id === id);
   const [intent] = useState(bookingIntent);
+  // All planner requests go through the app API so the server can check the learner and the selected resources.
   async function call(path: string, body?: object) {
+    // Only writes need a retry key. A read can be repeated without spending a credit.
     const key=body?intent.start(path,body):"";
     const r = await fetch("/api/" + path, {
       headers: {
@@ -73,6 +82,7 @@ export default function Planner({ token }: { token: string }) {
     });
     const json = await r.json();
     if (!r.ok) throw Error(json.error.message);
+    // Clear the retry key only after the server confirms success.
     if(body) intent.finish(key);
     return json.data;
   }
@@ -95,6 +105,7 @@ export default function Planner({ token }: { token: string }) {
     let live = true;
     choose(undefined);
     pick("");
+    // Clear old results when a date or learner changes so the previous choices cannot be submitted.
     setSlots(undefined);
     if (id && date && token)
       call("availability?date=" + date + "&enrollmentId=" + id)
@@ -108,6 +119,7 @@ export default function Planner({ token }: { token: string }) {
       live = false;
     };
   }, [date, id, token, rev, moving]);
+  // Use the same confirmation flow for booking, moving and cancelling so late changes show their credit cost.
   async function submit(cancel?: Lesson) {
     if (!cancel && !choice) return;
     const old = cancel ?? moving;
@@ -156,11 +168,14 @@ export default function Planner({ token }: { token: string }) {
   }
   const { slots, filter, preference, preferred, setPreferred } =
     useInstructorFilter(available, () => choose(undefined));
+  // Multiple vehicles can share a start time. Set removes duplicate times from the list of buttons.
   const times = [...new Set(slots?.map((s) => s.startsAt))];
   const requested =
     date && wanted ? Date.parse(date + "T" + wanted + ":00+05:30") : NaN;
+  // Find the first opening at or after the requested Pune time among slots matching the current preference.
   const suggested = times.find((t) => Date.parse(t) >= requested);
   const watches = data?.watches?.filter((w) => w.enrollmentId === id) ?? [];
+  // A waitlist entry requests an opening alert. The learner spends a credit only when booking.
   async function watch(startsAt: string, remove = false) {
     setBusy(true);
     try {

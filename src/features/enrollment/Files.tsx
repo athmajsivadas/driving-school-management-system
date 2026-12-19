@@ -6,6 +6,7 @@ import { kinds } from "./documents";
 import { rupees } from "../courses/catalogue";
 import { local, api, type Profile } from "../students/client";
 import { Field, primary, panel, button, useAction } from "../students/ui";
+// Collect proof documents and signatures for the selected learner and enrollment.
 export function Files({
   profile,
   staff,

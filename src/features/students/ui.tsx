@@ -14,6 +14,7 @@ export const primary =
 export const button =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 font-medium hover:bg-slate-100";
 export const grid = "grid gap-4 sm:grid-cols-2";
+// Wrap a form control with its visible label.
 export function Field({
   label,
   children,
@@ -28,10 +29,12 @@ export function Field({
     </label>
   );
 }
+// Share the saving state and feedback message across forms that perform asynchronous work.
 export function useAction() {
   const [busy, set] = useState(false),
     [error, fail] = useState(""),
     [message, notify] = useState("");
+  // A ref changes immediately, preventing a fast second click before React redraws the disabled button.
   const lock = useRef(false);
   async function run(fn: () => Promise<void>, success = "Saved") {
     if (lock.current) return;
@@ -70,6 +73,7 @@ export function useAction() {
     ) : null,
   };
 }
+// Fetch data for the current screen and expose a reload function for use after edits.
 export function useData<T>(path: string) {
   const [entry, save] = useState<{ path: string; data?: T; error?: string }>(),
     [version, refresh] = useState(0);
@@ -87,6 +91,7 @@ export function useData<T>(path: string) {
       live = false;
     };
   }, [path, version]);
+  // While the next profile loads, hide records belonging to the previous URL.
   const current = entry?.path === path ? entry : undefined;
   return {
     data: current?.data,

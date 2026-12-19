@@ -146,6 +146,7 @@ const errors: Record<string, [number, string]> = {
   ],
   FAILED: [500, "Could not save or load data. Please retry."],
 };
+// Convert database field names such as student_id into browser-friendly names such as studentId.
 function camel(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(camel);
   if (value && typeof value === "object")
@@ -164,6 +165,7 @@ const respond = (data: unknown, status = 200) =>
     status,
     headers: { "Cache-Control": "private, no-store" },
   });
+// Match the incoming student request to a supported operation and validate its data before calling the backend.
 export function routes(backend: Backend) {
   return async (request: Request) => {
     try {
@@ -179,6 +181,7 @@ export function routes(backend: Backend) {
               .max(128)
               .parse(request.headers.get("Idempotency-Key"))
           : null;
+      // Pass the verified identity and validated input to the database operation.
       async function invoke(op: string, body: unknown) {
         const { data, error } = await backend.rpc("school_action", {
           actor: actor!,

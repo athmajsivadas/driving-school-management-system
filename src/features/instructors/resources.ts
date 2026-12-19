@@ -14,6 +14,7 @@ export type Shift = Window & { instructorId: string }
 export type Leave = Shift & { kind: 'sick' | 'leave' | 'absence'; id: string; status: 'pending' | 'approved' | 'rejected' }
 export type Roster = { instructors: Instructor[]; vehicles: Vehicle[]; shifts: Shift[]; leaves: Leave[] }
 export const day = (instant: string) => new Date(Date.parse(instant) + 19800000).toISOString().slice(0,10)
+// Calculate the opening and closing times for the selected school date in India.
 export function operatingDay(date: string) {
   const startsAt = date + 'T06:00:00+05:30'
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || day(startsAt) !== date) throw Error('Invalid date')
@@ -22,6 +23,7 @@ export function operatingDay(date: string) {
 const time = Date.parse
 export const overlaps = (a: Window,b: Window) => time(a.startsAt)<time(b.endsAt) && time(b.startsAt)<time(a.endsAt)
 const covers = (a: Window,b: Window) => time(a.startsAt)<=time(b.startsAt) && time(b.endsAt)<=time(a.endsAt)
+// Turn selected weekdays and shift hours into individual dated instructor shifts.
 export function weekly(instructorId: string, from: string, weekdays: number[], start: string, end: string) {
   const base = time(operatingDay(from).startsAt)
   if (![start,end].every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) || start<'06:00' || end>'20:00' || start>=end)
@@ -32,6 +34,7 @@ export function weekly(instructorId: string, from: string, weekdays: number[], s
       return { instructorId, startsAt:prefix+start+':00+05:30', endsAt:prefix+end+':00+05:30' }
     })
 }
+// Check paperwork and service limits for the requested date before treating a vehicle as usable.
 export function compliant(v:Vehicle,date:string) {
   return !!v.insurance?.trim() && Number.isInteger(v.odometer) && v.odometer>=0 &&
     Number.isInteger(v.serviceDueKm) && v.odometer<v.serviceDueKm &&
@@ -39,6 +42,7 @@ export function compliant(v:Vehicle,date:string) {
       !!d && d>=date && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d)
 }
 // Provisional supply only. Reservations and travel buffers belong to scheduling.
+// Filter the roster by date and vehicle category for the requested lesson.
 export function resources(r: Roster,date: string,type: Category) {
   const hours = operatingDay(date)
   const instructors = r.instructors.filter(i=>i.active && i.qualifications.includes(type))
@@ -53,6 +57,7 @@ export function resources(r: Roster,date: string,type: Category) {
     leaves:r.leaves.filter(l=>l.status==='approved' && relevant(l)).map(({instructorId,startsAt,endsAt})=>({instructorId,startsAt,endsAt}))
   }
 }
+// Check whether a shift covers the requested interval and whether leave overlaps it.
 export function onDuty(r: Roster,id: string,type: Category,slot: Window) {
   const date = day(slot.startsAt)
   const data = resources(r,date,type)
@@ -60,6 +65,7 @@ export function onDuty(r: Roster,id: string,type: Category,slot: Window) {
     && data.shifts.some(s=>s.instructorId===id && covers(s,slot))
     && !data.leaves.some(l=>l.instructorId===id && overlaps(l,slot))
 }
+// Combine the stored vehicle condition with reservations so future bookings do not make it busy now.
 export function currentStatus(vehicle: Vehicle, reservations: (Window & {vehicleId:string;releasedAt:string|null})[], now: string) {
   return vehicle.status==='available' && reservations.some(r=>r.vehicleId===vehicle.id && !r.releasedAt &&
     time(r.startsAt)<=time(now) && time(now)<time(r.endsAt)) ? 'in use' : vehicle.status

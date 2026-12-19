@@ -2,11 +2,13 @@ import { z } from "zod";
 import { id } from "../students/model";
 import { instant } from "../enquiries/model";
 export const day = z.string().date();
+// Use the school's calendar date even when the server or browser is in another time zone.
 export function puneDate(instant: Date) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(
     instant,
   );
 }
+// Derive test eligibility and expiry from the learner's licence issue date.
 export function timeline(
   issue: string,
   recorded: string | null,
@@ -14,11 +16,13 @@ export function timeline(
 ) {
   const d = new Date(day.parse(issue));
   const iso = (date: Date) => date.toISOString().slice(0, 10);
+  // Day zero of month seven is the last day of month six. This handles dates such as August 31 plus six months.
   const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 7, 0));
   last.setUTCDate(Math.min(d.getUTCDate(), last.getUTCDate()));
   const expiry = iso(last);
   d.setUTCDate(d.getUTCDate() + 30);
   const eligibleOn = iso(d);
+  // Use the earlier expiry for booking eligibility and flag any difference for staff to review.
   const until = recorded && day.parse(recorded) < expiry ? recorded : expiry;
   const days = (Date.parse(until) - Date.parse(today)) / 86400000;
   return {

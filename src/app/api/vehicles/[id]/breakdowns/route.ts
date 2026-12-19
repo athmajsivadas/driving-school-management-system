@@ -1,3 +1,4 @@
+// /api/vehicles/[id]/breakdowns - Block a vehicle, look for replacements and queue staff alerts.
 import { operations } from "@/features/finance/http";
 export async function POST(
   req: Request,

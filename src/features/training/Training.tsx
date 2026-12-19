@@ -21,6 +21,7 @@ import {
   grid,
 } from "../students/ui";
 export type Progress = ReturnType<typeof progress>;
+// Display practical progress and skill ratings from the learner's assessment history.
 export function Report({ value: p, name }: { value: Progress; name: string }) {
   return (
     <section className={panel + " fg-report"}>
@@ -114,6 +115,7 @@ export function Report({ value: p, name }: { value: Progress; name: string }) {
     </section>
   );
 }
+// Request progress for a linked learner using the signed-in account's permissions.
 export function LinkedProgress({ studentId }: { studentId: string }) {
   const { data, state } = useData<Progress & { name: string }>(
     "students/" + studentId + "/progress",
@@ -127,6 +129,7 @@ export function LinkedProgress({ studentId }: { studentId: string }) {
     state
   );
 }
+// Collect attendance, teaching time and skill ratings for one lesson. A draft can be finished later.
 export function Attendance({
   bookingId,
   minutes,

@@ -40,6 +40,7 @@ export interface Backend {
   execute(action:Action,target:string|null,body:unknown,key:string|null):Promise<unknown>
 }
 const fail=(status:number,code:string,message:string)=>Response.json({error:{code,message}},{status})
+// Validate the user's role, request method and input before calling the operation.
 export function handler(db:Backend,action:Action){
   return async(request:Request,id?:string)=>{
     try{

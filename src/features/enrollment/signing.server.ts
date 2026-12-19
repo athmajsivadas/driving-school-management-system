@@ -6,6 +6,7 @@ import { saveDocument } from "./private-files";
 const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
+// Create a short-lived signing link tied to one enrollment. A replacement link invalidates the earlier one.
 export async function invite(q: Query, actor: string, enrollmentId: string) {
   const token = randomBytes(32).toString("hex");
   const { rows } = await q(
@@ -20,6 +21,7 @@ export async function invite(q: Query, actor: string, enrollmentId: string) {
   return { token, expiresAt: rows[0].expires_at };
 }
 
+// Opening the link checks its validity. Submitting the signature also uses up the single-use link.
 export async function signing(q: Query, token: string, signature?: Uint8Array) {
   const hash = digest(token);
   const {

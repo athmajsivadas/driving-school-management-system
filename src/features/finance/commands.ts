@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+// This is the shared list of operations each role may request. Individual handlers also check record ownership.
 export function permitted(role: string, action: string) {
   return (
     role === "admin" ||
@@ -13,6 +14,7 @@ export interface Replay<T> {
   lockRequest(actor: string, key: string): Promise<Entry<T> | null>;
   save(actor: string, key: string, record: Entry<T>): Promise<void>;
 }
+// Check for a previous request by the same user before recording a payment or another change.
 export async function once<T>(
   tx: Replay<T>,
   actor: string,

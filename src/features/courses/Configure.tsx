@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "../students/client";
 import { Field, grid, primary, panel, useAction } from "../students/ui";
 import { rupees, type Course } from "./catalogue";
+// Collect the course settings that staff use when preparing a new enrollment.
 export function Configure({
   courses,
   reload,

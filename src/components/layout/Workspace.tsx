@@ -42,6 +42,7 @@ type Dashboard = {
 };
 const format = (s: string, options: Intl.DateTimeFormatOptions) =>
   new Date(s).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...options });
+// React keeps the current screen and session in state so users can switch tasks after signing in.
 export default function Workspace({
   demo,
   operations = false,
@@ -57,6 +58,7 @@ export default function Workspace({
   const [refresh, reload] = useState(0);
   useEffect(() => {
     if (demo || !auth) return;
+    // Keep React in sync when Supabase signs someone in, refreshes a session or signs them out.
     const { data } = auth.onAuthStateChange((event, s) => {
       setToken(s?.access_token ?? "");
       if (!s) {
@@ -70,6 +72,7 @@ export default function Workspace({
   useEffect(() => {
     if (!token || operations) return;
     let live = true;
+    // The API uses this access token to load the dashboard for the signed-in account.
     fetch("/api/dashboard", { headers: { Authorization: "Bearer " + token } })
       .then(async (r) => {
         const j = await r.json();
@@ -94,11 +97,13 @@ export default function Workspace({
   }, [token, refresh, plan, operations]);
   useEffect(()=>{
     if(!token || operations || plan)return;
+    // Refresh when the dashboard is visible so background tabs do not keep requesting data.
     const refreshNotices=()=>{if(document.visibilityState==="visible")reload(n=>n+1)};
     const timer=setInterval(refreshNotices,60000);
     document.addEventListener("visibilitychange",refreshNotices);
     return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",refreshNotices)};
   },[token,operations,plan]);
+  // End the current session so the dashboard stops showing the previous user's data.
   async function logout() {
     await auth?.signOut({ scope: "local" });
     tell("");
@@ -130,6 +135,7 @@ export default function Workspace({
               tell("");
               const f = new FormData(e.currentTarget);
               try {
+                // Supabase checks the credentials and triggers the session listener on success.
                 const { error } = await auth.signInWithPassword({
                   email: String(f.get("email")).trim(),
                   password: String(f.get("password")),

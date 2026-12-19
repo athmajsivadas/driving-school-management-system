@@ -6,6 +6,7 @@ export const panel='rounded-2xl border border-slate-200 bg-white p-5 shadow-sm s
 export const button='min-h-11 px-4 rounded-lg bg-orange-500 text-slate-900 font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50'
 export const field='block w-full min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-base focus:outline-orange-500'
 export type Send=(action:string,body:Record<string,unknown>,key:string,id?:string)=>Promise<unknown>
+// Keep the form busy while saving and reuse the request key if the same submission needs a retry.
 export function Submit({children,label,run,confirm}:{children:ReactNode;label:string;run:(data:FormData,key:string)=>Promise<unknown>;confirm?:string}){
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('')
  const last=useRef({payload:'',key:''})
@@ -23,6 +24,7 @@ export function Submit({children,label,run,confirm}:{children:ReactNode;label:st
  <button disabled={busy} className={button}>{busy?<LoaderCircle className="animate-spin"/>:<Check size={18}/>}{label}</button>
  <p role="status">{message}</p></form>
 }
+// Use the field type to choose a text box, constrained numeric input or dropdown.
 export function Input({name,label,type='text',value,options,optional=false}:{name:string;label:string;type?:string;value?:string|number;options?:string[];optional?:boolean}){
  return <label className="block text-sm font-medium text-slate-700">{label}
  {options?<select name={name} className={field} defaultValue={value}>{options.map(o=><option key={o}>{o}</option>)}</select>:

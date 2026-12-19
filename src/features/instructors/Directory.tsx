@@ -5,6 +5,7 @@ import {Input,Submit,field,panel,str,type Send} from '../finance/Controls'
 import {money} from '../finance/ledger'
 import {currentStatus,type Roster,type Window} from './resources'
 type Props={data:Roster;snapshot:{dualControlCars:number;scooters:number};send:Send;now:string;reservations:Parameters<typeof currentStatus>[1];lessons:(Window & {instructorId:string;student:string;status:string;actualMinutes:number|null})[]}
+// Use the selected record ID to switch between creating a new entry and editing an existing one.
 export function Directory({data,snapshot,send,now,reservations,lessons}:Props){
  const [query,search]=useState(''),[fleet,toggle]=useState(false),[id,select]=useState('')
  const p=data.instructors.find(x=>x.id===id),v=data.vehicles.find(x=>x.id===id)
@@ -47,6 +48,7 @@ export function Directory({data,snapshot,send,now,reservations,lessons}:Props){
 }
 
 type Vehicle = Roster['vehicles'][number]
+// The owner and receptionist use the same fields. Convert numeric inputs before sending them to the API.
 function VehicleForm({v,send}:{v?:Vehicle;send:Send}){
  return <>{v?.status==='breakdown'?<p>Resolve the open breakdown before editing this vehicle.</p>:
  <Submit label="Save vehicle" run={(f,k)=>send('vehicles',{...Object.fromEntries(f),id:v?.id,dualControl:f.has('dualControl'),odometer:Number(f.get('odometer')),serviceDueKm:Number(f.get('serviceDueKm'))},k)}>
@@ -56,6 +58,7 @@ function VehicleForm({v,send}:{v?:Vehicle;send:Send}){
  <label><input type="checkbox" name="dualControl" defaultChecked={v?.dualControl}/> Dual controls</label></Submit>}</>
 }
 
+// Let reception choose a vehicle without opening the owner's instructor and payroll controls.
 export function VehicleDesk({vehicles,send}:{vehicles:Vehicle[];send:Send}){
  const [id,select]=useState("")
  const current=vehicles.find(v=>v.id===id)

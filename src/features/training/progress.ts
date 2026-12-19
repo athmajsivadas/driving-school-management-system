@@ -54,6 +54,7 @@ const drills: Record<Mark["skill"], string> = {
   "Road confidence":
     "Confidence · Repeat a familiar route with your instructor.",
 };
+// Use completed training history to show lesson counts and how the latest rating for each skill has changed.
 export function progress(history: Lesson[], total: number) {
   const done = history
     .filter((l) => l.status === "completed")

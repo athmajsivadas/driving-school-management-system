@@ -10,12 +10,14 @@ export type Metrics={
  usage:{vehicle:string;date:string;usedMinutes:number;availableMinutes:number}[]
  enrollments:{date:string}[]
 }
+// Calculate the date range used by the report filters.
 export function period(today:string,preset:string){
  const d=new Date(operatingDay(today).startsAt)
  if(preset==='Week')d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7)
  if(preset==='Month')d.setUTCDate(1)
  return day(d.toISOString())
 }
+// Group related records within the selected dates so the owner can compare totals by category.
 export function report(m:Metrics,from:string,to:string){
  operatingDay(from);operatingDay(to)
  if(from>to)throw Error('Invalid date range')
@@ -56,6 +58,7 @@ export function report(m:Metrics,from:string,to:string){
   }
  }
 }
+// Convert the report to spreadsheet rows. Quoting keeps punctuation inside a single cell.
 export function csv(rows:(string|number|null)[][]){
  return rows.map(row=>row.map(v=>{
    const s=String(v??'')

@@ -2,6 +2,7 @@ import type { Query } from "../../lib/db";
 import { totals, type Invoice } from "../finance/ledger";
 
 // Limit the rows in SQL before invoking the operations team's invoice rules.
+// Collect the learner's invoice and payment information for the student screen.
 export async function billingSummary(
   q: Query,
   actor: string,

@@ -2,6 +2,7 @@
 import { allowedSize } from "./documents";
 import { useState, useRef, type PointerEvent } from "react";
 import { button } from "../students/ui";
+// The canvas holds the drawing. Pointer and keyboard controls let the learner move the pen.
 export function SignaturePad({
   onChange,
 }: {
@@ -10,6 +11,7 @@ export function SignaturePad({
   const canvas = useRef<HTMLCanvasElement>(null);
   const pen = useRef({x:360,y:120,down:false});
   const [position,show] = useState("");
+  // Translate keyboard events into pen movements so signing also works without a mouse.
   function keyboard(e: React.KeyboardEvent<HTMLCanvasElement>) {
     const c=e.currentTarget, p=pen.current;
     const next=stepPen(p,e.key);
@@ -28,6 +30,7 @@ export function SignaturePad({
     pen.current=next;
     show("Pen "+(next.down?"down":"up")+" at "+next.x+", "+next.y);
   }
+  // Extend the current stroke using the pointer position on the canvas.
   function draw(e: PointerEvent<HTMLCanvasElement>) {
     const c = e.currentTarget,
       ctx = c.getContext("2d")!,
@@ -74,6 +77,7 @@ export function SignaturePad({
     </div>
   );
 }
+// Convert the drawing to an image file that the upload endpoint accepts.
 export async function signatureFile(canvas: HTMLCanvasElement | null) {
   if (!canvas || !canvas.isConnected) throw Error("Sign inside the box first.");
   const blob = await new Promise<Blob | null>((resolve) =>
@@ -83,6 +87,7 @@ export async function signatureFile(canvas: HTMLCanvasElement | null) {
   return blob;
 }
 
+// Calculate the pen's next position while keeping it within the drawing area.
 export function stepPen(p:{x:number;y:number;down:boolean},key:string){
  const next={...p};
  switch(key){

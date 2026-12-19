@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { transaction,demo } from "./lib/db";
 import { allowRequest } from "./lib/limits";
 
+// The matcher limits this check to API requests so loading a page or stylesheet does not consume its quota.
 export const config = { matcher: "/api/:path*" };
+// Next.js runs this check before matched API routes. A failed limit check stops the request here.
 export async function proxy(req:Request){
  if(demo) return NextResponse.next();
  const fail=(status:number,message:string)=>NextResponse.json({error:{message}},

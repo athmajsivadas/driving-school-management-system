@@ -1,3 +1,4 @@
+// /api/dashboard - Load the signed-in account's dashboard and due notices.
 import { demo, demoId, transaction } from "@/lib/db";
 import { createClient } from "@supabase/supabase-js";
 export async function GET(req: Request) {
@@ -29,6 +30,7 @@ export async function GET(req: Request) {
       auth: { persistSession: false, autoRefreshToken: false },
     },
   );
+  // rpc runs a Postgres function. Supabase passes the identity from the access token to that function.
   const { data, error } = await client.rpc("firstgear_dashboard");
   if (error)
     return error.message === "FORBIDDEN"
@@ -37,6 +39,7 @@ export async function GET(req: Request) {
           error.code === "PGRST301" ? 401 : 503,
           "Unable to load your dashboard. Try again.",
         );
+  // Keep the dashboard usable if notices fail. A null result means unavailable, while an empty list means none are due.
   const notices = await client.rpc("firstgear_notices");
   return ok({ ...data, notices: notices.error ? null : notices.data });
 }

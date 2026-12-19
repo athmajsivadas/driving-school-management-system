@@ -1,3 +1,4 @@
+// /api/documents/sign - Use a temporary signing token to open or complete an enrollment signature.
 import { allowedSize } from "@/features/enrollment/documents";
 import { z } from "zod";
 import { demo, demoId, transaction } from "@/lib/db";

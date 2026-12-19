@@ -13,6 +13,7 @@ import { Owner } from "./Owner";
 import { field } from "../finance/Controls";
 import "./operations.css";
 type View = Awaited<ReturnType<typeof overview>>;
+// The signed-in role determines which operations panels are shown. Saving a form triggers a refresh.
 export default function Operations({
   token,
   demo,

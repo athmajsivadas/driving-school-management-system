@@ -34,6 +34,7 @@ export const blank = {
   hasLL: false,
   hasDL: false,
 };
+// Calculate completed years on the chosen date, accounting for birthdays later in the year.
 export function ageOn(birth: string, today: string) {
   if (!birth || birth > today) return null;
   return (
@@ -42,6 +43,7 @@ export function ageOn(birth: string, today: string) {
     Number(today.slice(5) < birth.slice(5))
   );
 }
+// Apply the user's search and filter choices to the displayed records.
 export function filterRows<
   T extends { name: string; phone: string; status: string },
 >(rows: T[], search: string, status: string) {

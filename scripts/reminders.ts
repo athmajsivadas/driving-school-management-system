@@ -1,3 +1,4 @@
+// The default run checks for pending work. Passing --send enables delivery through the configured webhook.
 import { transaction } from "../src/lib/db";
 import { deliverOne, queueFleetNotices, inDeliveryWindow, type Reminder } from "../src/features/bookings/reminders";
 

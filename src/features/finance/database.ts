@@ -8,6 +8,7 @@ import { charge, validatePayment, type Invoice } from "./ledger";
 import type { Session, Action } from "./api.server";
 import { service } from "../instructors/service.server";
 
+// Find learners eligible for an additional paid lesson and calculate the current quote.
 export async function extraOffers(q: Query, warnings?: {label:string;reason:string;invoiceId?:string}[]) {
   const { rows } = queries(q);
   const offers = await rows(`select e.id,s.name||' · '||c.name label,e.terms,
@@ -35,18 +36,22 @@ export async function extraOffers(q: Query, warnings?: {label:string;reason:stri
   });
 }
 
+// Group database reads around the same query function so they can share the caller's transaction.
 export function queries(q: Query) {
+  // Pass values separately from the SQL text and return the matching records as an array.
   async function rows<T = Record<string, any>>(
     sql: string,
     ...params: unknown[]
   ): Promise<T[]> {
     return (await q(sql, params)).rows as T[];
   }
+  // Require a matching database record before continuing an operation that depends on it.
   async function one(sql: string, ...params: unknown[]) {
     const r = (await rows(sql, ...params))[0];
     if (!r) throw Error("NOT_FOUND");
     return r;
   }
+  // Combine the core vehicle and instructor columns with the additional details stored in ops.
   async function roster(): Promise<Roster> {
     const instructors = (
       await rows("select * from instructors order by name")
@@ -86,6 +91,7 @@ export function queries(q: Query) {
     );
     return { instructors, vehicles, shifts, leaves };
   }
+  // Load billing records together with the payments needed to calculate each remaining balance.
   async function invoices(id?: string) {
     return rows<Invoice>(
       `select i.id, 'FG-'||invoice_number as number,issued_at "issuedAt",'FirstGear · Pune' school,s.name student,c.name course,i.items,
@@ -99,6 +105,7 @@ export function queries(q: Query) {
   }
   return { one, rows, roster, invoices };
 }
+// Dispatch an authorized operations request to its database workflow using the same transaction.
 export async function execute(
   q: Query,
   actor: Session,
@@ -294,6 +301,7 @@ export async function execute(
       ).length;
     },
     async recordFine(d) {
+      // Only infer a driver from a single matching driving log. The end time belongs to the next driver.
       const matches = await rows("select id from vehicle_usage where vehicle_id=$1 and starts_at<=$2 and ends_at>$2", d.vehicleId, d.occurredAt);
       const usageId = d.usageId ?? (matches.length===1 ? matches[0].id : null);
       return (
@@ -326,6 +334,7 @@ export async function execute(
       }
       if (action === "extras") {
         const order = body as { enrollmentId:string; amountPaise:number; confirmed:boolean };
+        // Recalculate the quote before invoicing because the price or remaining credits may have changed.
         const offer = (await extraOffers(q)).find(o => o.id === order.enrollmentId);
         if (!offer || !order.confirmed || offer.amountPaise !== order.amountPaise)
           throw Error("INVALID_INPUT");
@@ -353,6 +362,7 @@ export async function execute(
           method,
           actor.id,
         );
+        // Full payment unlocks one extra credit. The unique invoice reference prevents a retry from granting a second one.
         if (outstandingPaise === 0)
           await q("insert into lesson_credits(enrollment_id,source,extra_invoice_id) select enrollment_id,'extra',id from invoices where id=$1 and is_extra on conflict(extra_invoice_id) do nothing",[target]);
         return { paymentId: p.id, outstandingPaise };
@@ -448,6 +458,7 @@ export async function execute(
               v,
             );
             for (const b of affected) {
+              // A pickup can still change vehicles until the lesson starts. Staff must review RTO reservations separately.
               const replacement =
                 b.upcoming && b.kind !== "rto"
                   ? (

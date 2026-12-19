@@ -1,5 +1,6 @@
 import { weekly, type Roster, type Category } from './resources'
 const id = (n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0')
+// Create fictional resources for local examples and tests.
 export function demoRoster(from:string):Roster {
   const instructors = ['Asha','Dev','Mira','Kabir','Nila','Rohan','Tara','Kiran','Jaya','Ali'].map((name,i)=>({
     id:id(i+1),name:name+' Demo',phone:'000000000'+i,active:true,

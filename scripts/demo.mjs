@@ -1,3 +1,4 @@
+// Start a local Next.js process with demo mode enabled only for that process.
 import {spawn} from 'node:child_process'
 import {createRequire} from 'node:module'
 const next=createRequire(import.meta.url).resolve('next/dist/bin/next')

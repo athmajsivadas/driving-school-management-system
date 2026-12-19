@@ -24,6 +24,7 @@ type Trial = {
   courseId: string;
   resolve: (s: Slot | null) => void;
 };
+// Show available choices for a trial or enrolled learner and pass the selected resources to the booking flow.
 function Slots({
   id,
   close,
@@ -117,6 +118,7 @@ function Slots({
     </section>
   );
 }
+// Coordinate the learner screens and open the slot picker when someone requests a trial or lesson.
 export function Workspace({
   demo,
   studentId,

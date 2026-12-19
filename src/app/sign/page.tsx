@@ -15,6 +15,7 @@ type Agreement = {
   minutes: number;
   benefits: string;
 };
+// Send the signing link token with the request so the server can identify the enrollment.
 async function request(token: string, blob?: Blob) {
   const form = new FormData();
   form.set("token", token);
@@ -31,6 +32,7 @@ async function request(token: string, blob?: Blob) {
   if (!res.ok) throw Error(response.error.message);
   return response.data;
 }
+// This page lets a learner open a signing link, draw a signature and submit it from the same device.
 export default function Sign() {
   const token = useRef("");
   const pad = useRef<HTMLCanvasElement | null>(null);

@@ -10,6 +10,7 @@ import {Breakdown} from '../vehicles/Breakdown'
 import type {Vehicle} from '../instructors/resources'
 import type {Result} from '../vehicles/incidents'
 type Event={vehicleId:string;date:string;description:string;amountPaise:number;category:string}
+// Combine the selected vehicle's service, fuel, fine and breakdown records in one screen.
 export function Fleet({drivingSessions,metrics,vehicles,usage,expenses,history,open,today,send}:{drivingSessions:Admin['drivingSessions'];metrics:Admin['metrics'];vehicles:Vehicle[];usage:Usage[];expenses:Expense[];history:Event[];open:Record<string,Result>;today:string;send:Send}){
  const [id,select]=useState(vehicles[0]?.id??''),[when,time]=useState('')
  const vehicle=vehicles.find(v=>v.id===id)

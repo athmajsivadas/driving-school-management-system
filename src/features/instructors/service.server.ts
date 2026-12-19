@@ -24,6 +24,7 @@ export interface Store{
   roster(date:string,type:Category):Promise<Roster>
   transaction<T>(fn:(tx:Transaction)=>Promise<T>):Promise<T>
 }
+// Apply instructor and fleet business rules before saving changes through the transaction adapter.
 export function service(store:Store,actor:Session){
  return async(action:Action,_id:string|null,body:unknown,key:string|null)=>{
   if(!permitted(actor.role,action))throw Error('FORBIDDEN')

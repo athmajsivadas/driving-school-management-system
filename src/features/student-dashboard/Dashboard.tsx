@@ -24,9 +24,11 @@ type Props = {
   staff: boolean;
   book: (enrollmentId: string) => void;
 };
+// Load one learner's profile and share it across the training, licence and document panels.
 export function Dashboard(props: Props) {
   return <Details key={props.studentId} {...props} />;
 }
+// Display the selected learner's stored details.
 function Details({ studentId, staff, book }: Props) {
   const {
     data: p,

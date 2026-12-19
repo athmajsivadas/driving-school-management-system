@@ -89,9 +89,11 @@ export const local = (instant: string) =>
     timeStyle: "short",
   });
 let bearer: string | undefined;
+// Keep the current access token available for subsequent student API calls.
 export function setBearer(value: string | undefined) {
   bearer = value;
 }
+// Student screens use this helper to send authenticated requests and read the shared API response format.
 export async function api<T>(
   path: string,
   body?: unknown,

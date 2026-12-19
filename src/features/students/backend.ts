@@ -4,6 +4,7 @@ import { billingSummary } from "./billing";
 import { demo, demoId, transaction } from "../../lib/db";
 import { routes } from "./api.server";
 
+// Resolve the account for this request. Development demo mode uses the fictional school administrator.
 async function session(request: Request) {
   if (demo) return demoId;
   try {
@@ -12,6 +13,7 @@ async function session(request: Request) {
     return null;
   }
 }
+// Use a server-only key for legacy files kept in the private Supabase storage bucket.
 async function files() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (demo || !key) throw Error("STORAGE_DISABLED");
@@ -20,6 +22,7 @@ async function files() {
     auth: { persistSession: false, autoRefreshToken: false },
   }).storage.from("firstgear-private");
 }
+// Student API routes share this handler. It connects request validation to authentication, private files and database transactions.
 export const handle = routes({
   session,
   saveDocument: (...args) => transaction((q) => saveDocument(q, ...args)),
@@ -28,6 +31,7 @@ export const handle = routes({
     transaction(async (q) => {
       return billingSummary(q, actor, studentId);
     }),
+  // school_action uses the operation name to select a workflow such as enrollment or an RTO booking.
   async rpc(_name, { actor, op, body, request_key_in }) {
     try {
       const data = await transaction(async (q) => {

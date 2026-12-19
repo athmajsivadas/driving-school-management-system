@@ -1,9 +1,11 @@
 import type { Vehicle } from '../instructors/resources'
 export type Usage={id:string;vehicleId:string;startsAt:string;endsAt:string;actualDriverId:string;instructorId?:string;studentId?:string}
+// Match the offence time to a vehicle's driving log. A handover timestamp belongs to the next driver.
 export function investigate(history:Usage[],vehicleId:string,occurredAt:string){
   const t=Date.parse(occurredAt)
   return history.filter(h=>h.vehicleId===vehicleId && Date.parse(h.startsAt)<=t && t<Date.parse(h.endsAt))
 }
+// Collect upcoming paperwork deadlines, mileage warnings and unavailable vehicles for the fleet screen.
 export function alerts(fleet:Vehicle[],today:string,horizon=30){
   const results=fleet.flatMap(v=>{
     const dates=[['Insurance',v.insuranceExpiresOn],['Documents',v.documentExpiresOn],['Service',v.serviceDueOn]]
@@ -15,6 +17,7 @@ export function alerts(fleet:Vehicle[],today:string,horizon=30){
   return results.sort((a,b)=>a.days-b.days)
 }
 export type Expense={vehicleId:string;sourceId:string;category:string;amountPaise:number;incurredOn:string}
+// Total vehicle expenses for the requested date range.
 export function costs(rows:Expense[],from:string,to:string){
   const seen=new Set<string>()
   const result:Record<string,number> = Object.create(null)

@@ -4,6 +4,7 @@ import {earnings,type Completed} from './earnings'
 import {period,csv} from '../analytics/report'
 import {button,panel,Submit,type Send} from '../finance/Controls'
 import {money} from '../finance/ledger'
+// Show teaching records and payment information for the selected instructor or period.
 export function Salary({records,id,today,send}:{send?:Send;records:Completed[];id:string;today:string}){
  const [preset,set]=useState('Month')
  const from=period(today,preset)

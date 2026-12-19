@@ -87,6 +87,7 @@ const cards = [
     </g>,
   ],
 ] as const;
+// Let learners revise individual questions and check their answers before a timed attempt.
 export function Flashcards() {
   const [index, move] = useState(0),
     [shown, reveal] = useState(false);

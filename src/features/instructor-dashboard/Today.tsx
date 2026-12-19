@@ -7,6 +7,7 @@ import {money} from '../finance/ledger'
 import {day,type Window} from '../instructors/resources'
 type Stop=Window & {id:string;instructorId:string;student:string;pickup:string;vehicleId:string;registration:string;lessonNumber:number;feedback:string;status:string}
 const clock=(s:string)=>new Date(s).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'})
+// Show assigned lessons and allow an instructor to report an absence or vehicle issue.
 export function Today({stops,id,send,now,minutes,earned,actions}:{stops:Stop[];id:string;send:Send;now:string;minutes:number;earned:number;actions:(stop:Stop)=>ReactNode}){
  const list=stops.filter(s=>s.instructorId===id&&day(s.startsAt)===day(now)).sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt))
  const next=list.find(s=>['confirmed','scheduled','in_progress'].includes(s.status)&&Date.parse(s.endsAt)>Date.parse(now))

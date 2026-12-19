@@ -1,4 +1,5 @@
 import type { Send } from "./Controls";
+// Translate a form action into its API request and refresh the operations data after success.
 export function sender(token: string, refresh: () => void): Send {
   return async (action, body, key, id) => {
     const path =

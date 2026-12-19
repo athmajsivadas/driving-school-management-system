@@ -2,6 +2,7 @@
 import { api, local, type Profile } from "../students/client";
 import { timeline } from "./dates";
 import { Field, grid, primary, button, panel, useAction } from "../students/ui";
+// Show the learner's current stage and the actions available after the latest test attempt.
 export function Timeline({
   profile: p,
   staff,
@@ -17,6 +18,7 @@ export function Timeline({
   const studentId = p.student.id,
     l = p.licence,
     t = l?.issuedOn ? timeline(l.issuedOn, l.expiresOn) : null;
+  // Use completed lessons to build the practice vehicle list. Set removes repeated vehicle IDs.
   const cars = Array.from(
     new Set(
       p.lessons
@@ -29,6 +31,7 @@ export function Timeline({
         .map((x) => x.vehicleId!),
     ),
   );
+  // The API returns attempts newest first. The latest result controls the follow-up options.
   const next = p.tests[0];
   return (
     <section className={panel}>

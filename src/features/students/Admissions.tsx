@@ -16,6 +16,7 @@ type Props = {
   enrolled?: (receipt: Receipt) => void;
 };
 // Mount inside the shared staff shell. selectTrial opens the lead's slot picker.
+// Switch between the enquiry directory and the selected learner's dashboard.
 export function Admissions({ selectTrial, book, enrolled, version }: Props) {
   const [student, open] = useState<string>();
   const { run, notice } = useAction();

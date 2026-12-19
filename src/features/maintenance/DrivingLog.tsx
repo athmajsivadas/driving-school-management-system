@@ -5,6 +5,7 @@ import type { overview } from "../finance/overview";
 type Admin = Extract<Awaited<ReturnType<typeof overview>>, { role: "admin" }>;
 const local = (instant: string) =>
   new Date(Date.parse(instant) + 19800000).toISOString().slice(0, 16);
+// Record who actually drove during a time interval so traffic fines can be investigated later.
 export function DrivingLog({
   sessions,
   vehicleId,

@@ -16,6 +16,7 @@ export const rupees = (paise: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(
     paise / 100,
   );
+// Calculate the agreed course price and lesson count, including the per-lesson Refresher option.
 export function quote(c: Course, quantity: number, licensed: boolean) {
   if (c.perLesson && !licensed)
     throw new Error("Refresher requires a driving licence");

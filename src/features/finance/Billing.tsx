@@ -2,6 +2,7 @@
 import {useState} from 'react'
 import {Input,Submit,panel,str,field,button,type Send} from './Controls'
 import {money,totals,paise,validatePayment,type Invoice} from './ledger'
+// Show invoices and outstanding amounts and let authorized users record payments or quote extra lessons.
 export function Billing({invoices,send,enrollments,offers,role,extraPrice,extraWarnings}:{extraWarnings:{label:string;reason:string;invoiceId?:string}[];role:string;extraPrice:{price:number;tax:number}|null;offers:{id:string;label:string;amountPaise:number}[];invoices:Invoice[];send:Send;enrollments:{id:string;label:string}[]}){
  const [filter,set]=useState('All'),[selected,choose]=useState('')
  const list=invoices.filter(i=>{

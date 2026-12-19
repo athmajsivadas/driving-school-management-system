@@ -23,7 +23,9 @@ const create = slot.extend({
   enrollmentId: z.uuid(),
   kind: z.literal("practical").default("practical"),
 });
+// Exactly three hours before the lesson still qualifies for a refund of the credit.
 export const late = (start: number, now: number) => start - now < 180 * 60000;
+// The actor identifies the signed-in user. The path selects the requested operation and q runs SQL in this transaction.
 export async function schedule(
   q: Query,
   actor: string,
@@ -34,6 +36,7 @@ export async function schedule(
   // Waitlist writes use the learner-only Supabase RPC. Never treat them as bookings.
   if (path === "waitlist") throw forbidden();
   const read = ["schedule", "availability"].includes(path);
+  // Serialize booking changes so two requests cannot both reserve the same available instructor or vehicle.
   if (!read) await q("lock table bookings in share row exclusive mode");
   const profile = (await q("select * from profiles where id=$1", [actor]))
     .rows[0];
@@ -59,6 +62,7 @@ export async function schedule(
       [staff, actor],
     )
   ).rows;
+  // The request key identifies a retry. The hash checks that the retry still describes the same action.
   const hash = createHash("sha256")
     .update(JSON.stringify([path, input]))
     .digest("hex");
@@ -77,6 +81,7 @@ export async function schedule(
       return old.response;
     }
   }
+  // Store the response with its request key so a repeated submission can return the original result.
   async function save(data: Record<string, unknown>) {
     await q("insert into request_log values($1,$2,$3,$4)", [
       actor,
@@ -86,6 +91,7 @@ export async function schedule(
     ]);
     return data;
   }
+  // Attendance is a separate workflow because it can consume a credit and create a payroll record.
   if (finish) {
     const id = z.uuid().parse(path.split("/")[1]);
     const data = z
@@ -181,6 +187,7 @@ export async function schedule(
     : null;
   if (id && !prior)
     throw new Issue(409, "NOT_ACTIVE", "Lesson is no longer active.");
+  // Trial lessons belong to an enquiry and can be cancelled before the learner has an enrollment.
   if (action === "cancel" && prior?.kind === "trial") {
     if (!staff) throw forbidden();
     if (+new Date(prior.starts_at) <= Date.now())
@@ -244,6 +251,7 @@ export async function schedule(
   const now = Date.now();
   if (prior && +new Date(prior.starts_at) <= now)
     throw new Issue(409, "STARTED", "This lesson has started.");
+  // A move releases the old slot in this transaction. If the new slot fails, rollback restores the original booking and credit.
   const consumed = prior && late(+new Date(prior.starts_at), now);
   if (prior) {
     await q("update bookings set status='cancelled' where id=$1", [id]);
@@ -260,6 +268,7 @@ export async function schedule(
       });
   }
   const selection = read ? null : slot.parse(input);
+  // Adding 19,800,000 milliseconds shifts UTC to Pune time before extracting the calendar date.
   const day = selection
     ? new Date(Date.parse(selection.startsAt) + 19800000)
         .toISOString()
@@ -267,6 +276,7 @@ export async function schedule(
     : "date" in data
       ? data.date
       : undefined;
+  // Try starts every 15 minutes. Include pickup travel when checking shifts, leave and overlapping reservations.
   const options = (
     await q(
       `with times as (select t a,t+$2::int*interval '1 minute' b from generate_series($1::date+time '06:00',$1::date+time '20:00', interval '15 minutes') localtime_series(x) cross join lateral (select x at time zone 'Asia/Kolkata' t) tz)
@@ -282,7 +292,9 @@ export async function schedule(
       [day, e.duration_minutes, e.vehicle_type, e.student_id],
     )
   ).rows;
+  // Availability searches stop here. A booking request continues to check the exact selected resources.
   if (!selection) return { slots: options };
+  // Recheck the exact time, instructor and vehicle because availability may have changed since the screen loaded.
   const chosen = options.find(
     (o) =>
       +new Date(o.startsAt) === Date.parse(selection.startsAt) &&
@@ -326,6 +338,7 @@ export async function schedule(
       endsAt: chosen.endsAt,
     });
   }
+  // Reserve one available credit for this booking. Attendance later marks that credit as consumed.
   const credit = (
     await q(
       "select id from lesson_credits where enrollment_id=$1 and state='available' limit 1 for update",

@@ -8,6 +8,7 @@ export type Reminder = {
 };
 
 type Run = <T>(work: (q: Query) => Promise<T>) => Promise<T>;
+// Lesson reminders require an active booking. Licence, fleet and breakdown notices have their own expiry rules.
 const due = ` from notifications n left join bookings b on n.event_key='lesson:'||b.id
  left join students s on s.id=b.student_id and s.profile_id=n.recipient_id
  where n.sent_at is null and n.failed_at is null and n.due_at<=now()
@@ -22,10 +23,12 @@ const next =
   due +
   " and (n.retry_at is null or n.retry_at<=now()) order by (n.event_key like 'breakdown:%' or n.event_key like 'vehicle:%') desc,n.due_at,n.id limit 1";
 
+// Shift the clock to Indian time before checking the routine 8 AM to 8 PM delivery window.
 export function inDeliveryWindow(now: Date) {
   const hour = new Date(now.getTime() + 330 * 60000).getUTCHours();
   return hour >= 8 && hour < 20;
 }
+// Without a sender this checks for pending work. With a sender it processes one notice per call.
 export async function deliverOne(
   run: Run,
   send?: (row: Reminder) => Promise<void>,
@@ -33,6 +36,7 @@ export async function deliverOne(
 ) {
   if (!send)
     return run(async (q) => (await q(next, [routine])).rows.length > 0);
+  // Claim one notice briefly so another worker can skip it. The webhook runs after this transaction releases its lock.
   const claim = await run(
     async (q) =>
       (

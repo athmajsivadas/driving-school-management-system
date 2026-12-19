@@ -2,6 +2,7 @@
 import {useState} from 'react'
 import {Input,Submit,str,panel,type Send} from '../finance/Controls'
 import type {Result} from './incidents'
+// Submit a breakdown report and display the number of lessons moved or left for manual review.
 export function Breakdown({vehicleId,send,admin=false,initial}:{vehicleId:string;send:Send;admin?:boolean;initial?:Result}){
  const [result,set]=useState<Result|undefined>(initial)
  return <section className={panel}><h2 className="text-xl font-semibold">Report breakdown</h2>

@@ -2,6 +2,7 @@ import { demo, demoId, transaction } from "../../lib/db";
 import { createClient } from "@supabase/supabase-js";
 import { Issue, schedule } from "./service";
 import { ZodError } from "zod";
+// Ask Supabase to validate the access token before using the account ID in school queries.
 export async function verifiedSession(req: Request) {
   const token = req.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
   if (!token) throw new Issue(401, "AUTH", "Sign in to continue.");
@@ -19,6 +20,7 @@ export async function verifiedSession(req: Request) {
   if (!user) throw new Issue(401, "AUTH", "Sign in again.");
   return { client, actor: user.id };
 }
+// Read query parameters for GET and a JSON body for writes. The path identifies the booking action.
 export async function route(req: Request) {
   try {
     const url = new URL(req.url);
@@ -28,6 +30,7 @@ export async function route(req: Request) {
         : await req.json();
     const path = url.pathname.slice(5);
     const requestKey = req.headers.get("Idempotency-Key");
+    // Trials and attendance use the server service below. Live practical bookings and waitlists use firstgear_schedule in Postgres.
     const shared =
       path.endsWith("/complete") ||
       (path.endsWith("/cancel") && input?.kind === "trial") ||

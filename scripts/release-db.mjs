@@ -1,3 +1,4 @@
+// Each release step pairs a SQL file with a database check so a repeat run skips installed steps.
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { postgresUrl } from "../src/lib/postgres.mjs";

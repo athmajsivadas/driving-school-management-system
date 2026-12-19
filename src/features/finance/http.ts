@@ -4,6 +4,7 @@ import { demo, demoId, transaction } from "../../lib/db";
 import { handler, schemas, type Action } from "./api.server";
 import { execute, queries } from "./database";
 import { overview } from "./overview";
+// Resolve the signed-in profile before serving a read or passing a write to the action handler.
 export async function operations(req: Request, action: string, id?: string) {
   try {
     const actor = demo ? demoId : (await verifiedSession(req)).actor;
@@ -13,6 +14,7 @@ export async function operations(req: Request, action: string, id?: string) {
         { status: 404 },
       );
     return await transaction(async (q) => {
+      // Look up the role using the verified account ID so the browser cannot choose its own permissions.
       const role = (
         await queries(q).rows("select role from profiles where id=$1", actor)
       )[0]?.role;

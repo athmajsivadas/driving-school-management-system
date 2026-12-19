@@ -9,6 +9,7 @@ type Quiz = { id: string; items: Item[]; deadline: string };
 type Result = Attempt & {
   review: (Item & { choice: number | null; correctChoice: number })[];
 };
+// Track the current attempt, selected answers and remaining time. The server grades the submitted answers.
 export function Practice({
   studentId,
   staff,
