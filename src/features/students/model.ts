@@ -1,17 +1,14 @@
+import {phone} from "../../lib/numeric";
 import { z } from "zod";
 export const id = z.string().uuid();
 export const note = z.string().trim().max(1500);
 export const student = z.object({
   name: z.string().trim().min(1).max(100),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9 -]{7,20}$/)
-    .refine((x) => x.replace(/\D/g, "").length >= 7),
+  phone,
   email: z.union([z.literal(""), z.string().email()]),
   address: note,
   pickupLocation: note,
-  emergencyContact: note,
+  emergencyContact: z.union([z.literal(''),phone]),
   hasLL: z.boolean(),
   hasDL: z.boolean(),
 });

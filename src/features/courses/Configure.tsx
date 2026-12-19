@@ -1,4 +1,5 @@
 "use client";
+import { numeric } from "../../lib/numeric";
 import { useState } from "react";
 import { api } from "../students/client";
 import { Field, grid, primary, panel, useAction } from "../students/ui";
@@ -59,19 +60,14 @@ export function Configure({
           <input
             name="price"
             required
-            type="number"
-            min=".01"
-            max="200000"
-            step=".01"
+            {...numeric("money",.01,200000)}
             defaultValue={c.pricePaise / 100}
           />
         </Field>
         <Field label="Practical lessons">
           <input
             name="practical"
-            type="number"
-            min="1"
-            max="100"
+            {...numeric("integer",1,100)}
             readOnly={c.perLesson}
             required
             defaultValue={c.practicalCount}
@@ -80,9 +76,7 @@ export function Configure({
         <Field label="Minutes per lesson">
           <input
             name="duration"
-            type="number"
-            min="5"
-            max="180"
+            {...numeric("integer",5,180)}
             required
             defaultValue={c.durationMinutes}
           />
@@ -90,9 +84,7 @@ export function Configure({
         <Field label="Simulator sessions">
           <input
             name="simulator"
-            type="number"
-            min="0"
-            max="100"
+            {...numeric("integer",0,100)}
             required
             defaultValue={c.simulatorCount}
           />

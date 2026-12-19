@@ -1,4 +1,5 @@
 "use client";
+import { numeric } from "../../lib/numeric";
 import { Printer } from "lucide-react";
 import { useState } from "react";
 import {
@@ -213,8 +214,7 @@ export function Attendance({
               <input
                 name="minutes"
                 required
-                type="number"
-                min={1}
+                {...numeric("integer",1,840)}
                 defaultValue={minutes}
               />
             </Field>

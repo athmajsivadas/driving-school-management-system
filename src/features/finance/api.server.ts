@@ -1,3 +1,4 @@
+import {phone} from "../../lib/numeric"
 import { permitted } from './commands'
 import {z} from 'zod'
 const uuid=z.string().uuid()
@@ -11,10 +12,10 @@ export const schemas={
   payments:z.strictObject({amountPaise:positive,method:z.enum(['cash','upi','card'])}),
   breakdowns:z.strictObject({details:text,location:text.optional(),severity:z.enum(['minor','major','critical']).optional(),
     photoPath:z.string().regex(/^breakdowns\/[a-f0-9-]+\/[a-f0-9-]+\.(jpg|png|webp)$/).optional()}),
-  instructors:z.strictObject({id:uuid.optional(),name:text,phone:z.string().regex(/^\+?[0-9]{10,15}$/),active:z.boolean(),
+  instructors:z.strictObject({id:uuid.optional(),name:text,phone,active:z.boolean(),
     qualifications:z.array(category).min(1).max(2),preferences:z.string().max(500),hourlyRatePaise:z.number().int().min(0).max(2147483647).optional(),experienceYears:z.number().int().min(0).max(80)}),
   vehicles:z.strictObject({id:uuid.optional(),registration:text,model:text,vehicleType:category,dualControl:z.boolean(),
-    odometer:z.number().int().nonnegative(),insurance:text,insuranceExpiresOn:date,documentExpiresOn:date,serviceDueOn:date,
+    odometer:z.number().int().nonnegative().max(2147483647),insurance:text,insuranceExpiresOn:date,documentExpiresOn:date,serviceDueOn:date,
     serviceDueKm:positive,status:z.enum(['available','maintenance','inactive'])}),
   shifts:z.strictObject({instructorId:uuid,from:date,weekdays:z.array(z.number().int().min(0).max(6)).min(1),
     start:z.string().regex(/^(0[6-9]|1\d):[0-5]\d$/),end:z.string().regex(/^((0[6-9]|1\d):[0-5]\d|20:00)$/)}).refine(v=>v.start<v.end),
@@ -22,7 +23,7 @@ export const schemas={
   decision:z.strictObject({leaveId:uuid,status:z.enum(['approved','rejected'])}),
   repair:z.strictObject({breakdownId:uuid,notes:text}),
   invoices:z.strictObject({enrollmentId:uuid}),
-  fuel:z.strictObject({vehicleId:uuid,filledAt:instant,litres:z.number().positive(),odometer:z.number().int().nonnegative(),amountPaise:positive}),
+  fuel:z.strictObject({vehicleId:uuid,filledAt:instant,litres:z.number().positive().max(2147483647).multipleOf(0.001),odometer:z.number().int().nonnegative().max(2147483647),amountPaise:positive}),
   service:z.strictObject({vehicleId:uuid,servicedOn:date,notes:text,amountPaise:positive,serviceDueOn:date,serviceDueKm:positive}),
   fine:z.strictObject({vehicleId:uuid,occurredAt:instant,details:text,amountPaise:positive,usageId:uuid.optional(),paid:z.boolean()}),
 }

@@ -1,4 +1,5 @@
 "use client";
+import { numeric } from "../../lib/numeric";
 import { Configure } from "../courses/Configure";
 import { useState } from "react";
 import { Search, Plus, ArrowRight } from "lucide-react";
@@ -343,13 +344,7 @@ export function Intake(props: Props) {
                     >
                       <input
                         required={k === "name" || k === "phone"}
-                        type={
-                          k === "email"
-                            ? "email"
-                            : k === "phone"
-                              ? "tel"
-                              : "text"
-                        }
+                        {...(k==="phone"||k==="emergencyContact"?numeric("phone"):{type:k==="email"?"email":"text"})}
                         value={String(draft.contact[k])}
                         onChange={(e) =>
                           edit({
@@ -461,12 +456,10 @@ export function Intake(props: Props) {
           {step === 1 && chosen?.perLesson && (
             <Field label="Lessons">
               <input
-                type="number"
-                min={1}
-                max={100}
+                {...numeric("integer",1,100)}
                 required
-                value={units}
-                onChange={(e) => quantity(Number(e.target.value))}
+                value={units||""}
+                onChange={(e) => quantity(/^\d*$/.test(e.target.value)?Number(e.target.value):0)}
               />
             </Field>
           )}
