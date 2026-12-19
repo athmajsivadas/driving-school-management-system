@@ -6,10 +6,12 @@ export function Timeline({
   profile: p,
   staff,
   reload,
+  book,
 }: {
   profile: Profile;
   staff: boolean;
   reload: () => void;
+  book: (id: string) => void;
 }) {
   const { busy, notice, run } = useAction();
   const studentId = p.student.id,
@@ -189,7 +191,16 @@ export function Timeline({
         </p>
       )}
       {next?.result === "fail" && (
-        <p>Complete additional training before booking your retest.</p>
+        <div className="space-y-2">
+          <p>Complete a practical lesson after the failed test, then choose the retest date with the office.</p>
+          {p.enrollments.filter(e => e.status === "active" && e.availableCredits > 0).map(e =>
+            <button key={e.id} className={button} onClick={() => book(e.id)}>
+              Book follow-up training - {e.terms.name}
+            </button>
+          )}
+          {!p.enrollments.some(e => e.status === "active" && e.availableCredits > 0) &&
+            <p>Ask the office for an extra lesson quote. Full payment adds the booking credit.</p>}
+        </div>
       )}
       {staff && l && t && (!next || next.result === "fail") && (
         <form

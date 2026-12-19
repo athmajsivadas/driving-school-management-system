@@ -4,7 +4,7 @@ import { Gauge, CalendarDays } from "lucide-react";
 import type { overview } from "../finance/overview";
 import { sender } from "../finance/client";
 import { Billing } from "../finance/Billing";
-import { Directory } from "../instructors/Directory";
+import { Directory, VehicleDesk } from "../instructors/Directory";
 import { Fleet } from "../maintenance/FleetPanel";
 import { Salary } from "../payroll/Salary";
 import { Today } from "../instructor-dashboard/Today";
@@ -128,6 +128,7 @@ export default function Operations({
                 send={send}
               />
             )}
+            {data.role === "staff" && <VehicleDesk vehicles={data.vehicles} send={send} />}
             {(data.role === "staff" ||
               (data.role === "admin" && tab === "Billing")) && (
               <Billing {...data} send={send} />

@@ -33,7 +33,7 @@ export function Fleet({drivingSessions,metrics,vehicles,usage,expenses,history,o
  <Submit label="Record fine" run={(f,k)=>send('fine',{vehicleId:id,occurredAt:when+':00+05:30',details:str(f,'details'),amountPaise:paise(str(f,'cost')),usageId:str(f,'usage')||undefined,paid:f.has('paid')},k)}>
  <label>Violation time (IST)<input required type="datetime-local" className={field} name="when" value={when} onChange={e=>time(e.target.value)}/></label>
  <Input name="details" label="Violation"/><Input name="cost" label="Fine (₹)"/>
- <label>Actual usage · verify responsibility separately<select key={when} name="usage" className={field}><option value="">Unlinked</option>{candidates.map(u=><option key={u.id} value={u.id}>{u.actualDriverId} · Instructor {u.instructorId??'—'} · Learner {u.studentId??'—'}</option>)}</select></label>
+ <label>Actual usage · verify responsibility separately<select key={when} name="usage" className={field}><option value="">Match automatically if one driver is logged</option>{candidates.map(u=><option key={u.id} value={u.id}>{u.actualDriverId} · Instructor {u.instructorId??'—'} · Learner {u.studentId??'—'}</option>)}</select></label>
  <label><input name="paid" type="checkbox"/> Paid</label></Submit></section>
  <h2 className="text-xl font-semibold">Vehicle history</h2>
  {history.filter(e=>e.vehicleId===id).map((e,i)=><p key={i}>{e.date} · {e.category} · {e.description} · {money(e.amountPaise)}</p>)}</div>}</section>

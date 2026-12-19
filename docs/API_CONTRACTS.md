@@ -91,3 +91,7 @@ Production API requests use a shared Postgres counter per minute. Signing has a 
 GET /api/operations?view=summary skips admin detail views, including individual lesson feedback, and retains historical report metrics. Staff and instructor scopes are unchanged. Teaching minutes are grouped by instructor name and IST date.
 
 When an operator explicitly enables replay compaction, requests older than the retention period can return a key conflict instead of the original receipt. Reconcile the existing record before attempting another write.
+
+The reminder worker queues fleet date alerts at 30, 7, 1 and 0 days for staff and admins. Licence and fleet dates use Pune time. Breakdown notices can be delivered outside routine delivery hours. Pending pickups remain eligible for a compliant replacement until the lesson starts. RTO vehicles require manual review.
+
+Admin and staff can register and update vehicles via POST /api/operations/vehicles. Staff receive vehicle records through the operations overview. The existing vehicle ops fields hold the paperwork dates and readings. Open breakdowns require repair first.

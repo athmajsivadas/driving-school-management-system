@@ -153,6 +153,8 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
     assert.equal(before.role, "admin");
     assert.ok(before.reservations.some((r) => r.vehicleId === vehicleId));
     assert.ok(!before.lessons.some((l) => l.id === appointment.bookingId));
+    const pickup = await book("bookings",{...slot,enrollmentId,startsAt:new Date(Date.parse(slot.startsAt)+86400000).toISOString()});
+    await db.query("update bookings set occupied_from=now()-interval '2 minutes' where id=$1",[pickup.bookingId]);
     const r = (await run((q) =>
       execute(
         q,
@@ -164,6 +166,7 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
       ),
     )) as { unresolvedCount: number };
     assert.equal(r.unresolvedCount, 1);
+    assert.notEqual((await db.query<{vehicle_id:string}>("select vehicle_id from bookings where id=$1",[pickup.bookingId])).rows[0].vehicle_id,vehicleId);
     assert.equal(
       (
         await db.query<{ vehicle_id: string }>(

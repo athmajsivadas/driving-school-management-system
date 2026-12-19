@@ -21,12 +21,7 @@ export function Directory({data,snapshot,send,now,reservations,lessons}:Props){
  {!filtered.length&&<p>No matches</p>}
  {filtered.map(r=><button key={r.id} aria-pressed={id===r.id} className="flex w-full flex-wrap justify-between gap-2 rounded-lg p-3 text-left aria-pressed:bg-orange-100" onClick={()=>select(r.id)}>{r.title}<small>{r.status}</small></button>)}</aside>
  <div className={panel} key={String(fleet)+id}><h2 className="text-2xl font-semibold">{v?.registration??p?.name??(fleet?'Register vehicle':'Add instructor')}</h2>
- {fleet?<>{v?.status==='breakdown'?<p>Resolve the open breakdown before editing this vehicle.</p>:
- <Submit label="Save vehicle" run={(f,k)=>send('vehicles',{...Object.fromEntries(f),id:v?.id,dualControl:f.has('dualControl'),odometer:Number(f.get('odometer')),serviceDueKm:Number(f.get('serviceDueKm'))},k)}>
- {(['registration','model','insurance','insuranceExpiresOn','documentExpiresOn','serviceDueOn','odometer','serviceDueKm'] as const).map(n=><Input key={n} name={n} label={n.replace(/[A-Z]/g,' $&')} value={v?.[n]} type={n.endsWith('On')?'date':n==='odometer'||n.endsWith('Km')?'number':'text'}/>)}
- <Input name="vehicleType" label="Category" options={['car','scooter']} value={v?.vehicleType}/>
- <Input name="status" label="Operational status" options={['available','maintenance','inactive']} value={v?.status}/>
- <label><input type="checkbox" name="dualControl" defaultChecked={v?.dualControl}/> Dual controls</label></Submit>}</>:
+ {fleet?<VehicleForm v={v} send={send}/>:
  <><Submit label="Save instructor" run={(f,k)=>send('instructors',{id:p?.id,name:str(f,'name'),phone:str(f,'phone'),active:f.has('active'),womanInstructor:f.has('womanInstructor'),qualifications:f.getAll('type'),preferences:str(f,'preferences'),hourlyRatePaise:Math.round(Number(f.get('rate'))*100),experienceYears:Number(f.get('experienceYears'))},k)}>
  <Input name="name" label="Full name" value={p?.name}/><Input name="phone" type="tel" label="Phone" value={p?.phone}/>
  <label>Hourly rate (INR)<input className={field} {...numeric("money",0,21474836.47)} name="rate" required defaultValue={p?.hourlyRatePaise==null?"":p.hourlyRatePaise/100}/></label>
@@ -49,4 +44,29 @@ export function Directory({data,snapshot,send,now,reservations,lessons}:Props){
  {data.leaves.filter(l=>l.instructorId===id&&l.status==='pending').map(l=><Submit key={l.id} label="Review leave" run={(f,k)=>send('decision',{leaveId:l.id,status:str(f,'status')},k)}>
  <p>{l.kind} · {l.startsAt} – {l.endsAt}</p><Input label="Decision" name="status" options={['approved','rejected']}/></Submit>)}</>}</>}
  </div></div></section>
+}
+
+type Vehicle = Roster['vehicles'][number]
+function VehicleForm({v,send}:{v?:Vehicle;send:Send}){
+ return <>{v?.status==='breakdown'?<p>Resolve the open breakdown before editing this vehicle.</p>:
+ <Submit label="Save vehicle" run={(f,k)=>send('vehicles',{...Object.fromEntries(f),id:v?.id,dualControl:f.has('dualControl'),odometer:Number(f.get('odometer')),serviceDueKm:Number(f.get('serviceDueKm'))},k)}>
+ {(['registration','model','insurance','insuranceExpiresOn','documentExpiresOn','serviceDueOn','odometer','serviceDueKm'] as const).map(n=><Input key={n} name={n} label={{registration:'Registration',model:'Model',insurance:'Insurance policy number',insuranceExpiresOn:'Insurance expiry',documentExpiresOn:'Document expiry',serviceDueOn:'Next service date',odometer:'Current odometer (km)',serviceDueKm:'Next service at (km)'}[n]} value={v?.[n]} type={n.endsWith('On')?'date':n==='odometer'||n.endsWith('Km')?'number':'text'}/>)}
+ <Input name="vehicleType" label="Category" options={['car','scooter']} value={v?.vehicleType}/>
+ <Input name="status" label="Operational status" options={['available','maintenance','inactive']} value={v?.status}/>
+ <label><input type="checkbox" name="dualControl" defaultChecked={v?.dualControl}/> Dual controls</label></Submit>}</>
+}
+
+export function VehicleDesk({vehicles,send}:{vehicles:Vehicle[];send:Send}){
+ const [id,select]=useState("")
+ const current=vehicles.find(v=>v.id===id)
+ return <details className={panel}>
+  <summary className="cursor-pointer text-lg font-semibold">Vehicles and paperwork</summary>
+  <label>Vehicle
+   <select className={field} value={id} onChange={e=>select(e.target.value)}>
+    <option value="">Register a vehicle</option>
+    {vehicles.map(v=><option key={v.id} value={v.id}>{v.registration} {v.model}</option>)}
+   </select>
+  </label>
+  <VehicleForm key={id} v={current} send={send}/>
+ </details>
 }

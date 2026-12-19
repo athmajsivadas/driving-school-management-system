@@ -294,13 +294,15 @@ export async function execute(
       ).length;
     },
     async recordFine(d) {
+      const matches = await rows("select id from vehicle_usage where vehicle_id=$1 and starts_at<=$2 and ends_at>$2", d.vehicleId, d.occurredAt);
+      const usageId = d.usageId ?? (matches.length===1 ? matches[0].id : null);
       return (
         await one(
           "insert into fleet_events(vehicle_id,category,incurred_on,amount_paise,details) values($1,'fine',($2::timestamptz at time zone 'Asia/Kolkata')::date,$3,$4) returning id",
           d.vehicleId,
           d.occurredAt,
           d.amountPaise,
-          JSON.stringify(d),
+          JSON.stringify({...d,usageId}),
         )
       ).id;
     },
@@ -442,7 +444,7 @@ export async function execute(
           async reassign(v, incident) {
             const outcomes = [];
             const affected = await rows(
-              `select b.*,s.profile_id,b.occupied_from>now() upcoming from bookings b join students s on s.id=b.student_id where b.vehicle_id=$1 and b.status='confirmed' and b.ends_at>now() order by b.starts_at`,
+              `select b.*,s.profile_id,b.starts_at>now() upcoming from bookings b join students s on s.id=b.student_id where b.vehicle_id=$1 and b.status='confirmed' and b.ends_at>now() order by b.starts_at`,
               v,
             );
             for (const b of affected) {

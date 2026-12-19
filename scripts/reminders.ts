@@ -1,5 +1,5 @@
 import { transaction } from "../src/lib/db";
-import { deliverOne, inDeliveryWindow, type Reminder } from "../src/features/bookings/reminders";
+import { deliverOne, queueFleetNotices, inDeliveryWindow, type Reminder } from "../src/features/bookings/reminders";
 
 async function main() {
   const live = process.argv.includes("--send");
@@ -27,9 +27,10 @@ async function main() {
   }
   if (!url || new URL(url).protocol !== "https:" || !token)
     throw Error("Missing delivery configuration");
+  await transaction(queueFleetNotices);
   let failed = 0, processed = 0;
-  while (processed < 100 && inDeliveryWindow(new Date())) {
-    const result = await deliverOne(transaction,send);
+  while (processed < 100) {
+    const result = await deliverOne(transaction,send,inDeliveryWindow(new Date()));
     if (!result) break;
     processed++;
     if (result === "failed") failed++;

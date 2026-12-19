@@ -297,6 +297,7 @@ function Details({ studentId, staff, book }: Props) {
       {tab === "Payments" && payments}
       {(tab === "Licence" || tab === "Overview") && (
         <Timeline
+          book={book}
           profile={p}
           staff={staff && tab === "Licence"}
           reload={reload}

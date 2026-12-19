@@ -1,4 +1,4 @@
-import { deliverOne, inDeliveryWindow } from "../src/features/bookings/reminders";
+import { deliverOne, queueFleetNotices, inDeliveryWindow } from "../src/features/bookings/reminders";
 import { fixture, demoId } from "../src/lib/db";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -94,4 +94,17 @@ test("external delivery hours use IST",()=>{
  assert.equal(inDeliveryWindow(new Date("2026-12-19T02:29Z")),false);
  assert.equal(inDeliveryWindow(new Date("2026-12-19T02:30Z")),true);
  assert.equal(inDeliveryWindow(new Date("2026-12-19T14:30Z")),false);
+});
+
+test("fleet due notices deduplicate and urgent breakdowns deliver outside routine hours",async()=>{
+ const db=await fixture();
+ const run=<T>(work:(q:import("../src/lib/db").Query)=>Promise<T>)=>db.transaction(tx=>work((s,p)=>tx.query(s,p)));
+ try {
+   await db.exec("update vehicles set ops=ops||jsonb_build_object('insuranceExpiresOn',to_char((now() at time zone 'Asia/Kolkata')::date+7,'YYYY-MM-DD')) where id=(select id from vehicles limit 1)");
+   await run(queueFleetNotices); await run(queueFleetNotices);
+   assert.equal((await db.query("select 1 from notifications where event_key like 'fleet:%' and recipient_id=$1",[demoId])).rows.length,1);
+   assert.equal(await deliverOne(run,async()=>{},false),false);
+   await db.query("insert into notifications(recipient_id,event_key,due_at,message) values($1,'breakdown:test',now(),'Urgent')",[demoId]);
+   assert.equal(await deliverOne(run,async row=>assert.equal(row.message,"Urgent"),false),true);
+ } finally {await db.close()}
 });

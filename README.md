@@ -64,3 +64,5 @@ Run `node scripts/rush-check.cjs` against a disposable local PostgreSQL cluster 
 ## Request limits
 
 The API proxy needs the migrated database. On Vercel it uses the platform client IP. On other hosts set FIRSTGEAR_TRUSTED_IP_HEADER only to a header overwritten by your reverse proxy, and block direct origin access. Without a trusted address the fallback groups API calls by bearer credential, with shared budgets for anonymous requests and signing. Use upstream protection for traffic spikes and configure Supabase Auth limits separately.
+
+The reminder worker queues fleet date alerts at 30, 7, 1 and 0 days for staff and admins. Licence and fleet dates use Pune time. Breakdown notices can be delivered outside routine delivery hours. Pending pickups remain eligible for a compliant replacement until the lesson starts. RTO vehicles require manual review.

@@ -65,3 +65,7 @@ Apply 20261219130005_limits.sql after the previous migration. Fixed-window count
 Apply 20261219130006_replay.sql after the previous migration. Track retry storage age and compact only after an operator sets an explicit retention window.
 
 The database owner may schedule SELECT firstgear_private.compact_replays() after the school approves school.replay_days (minimum 30). Unset means no compaction. Each invocation removes at most 1,000 expired response bodies and replaces their hashes with a permanent conflict marker. This irreversibly ends successful replay for those keys. Never delete the keys. Old rows start aging on migration day. Monitor pg_total_relation_size('public.request_log') as keys still grow.
+
+The reminder worker queues fleet date alerts at 30, 7, 1 and 0 days for staff and admins. Licence and fleet dates use Pune time. Breakdown notices can be delivered outside routine delivery hours. Pending pickups remain eligible for a compliant replacement until the lesson starts. RTO vehicles require manual review.
+
+Admin and staff can register and update vehicles via POST /api/operations/vehicles. Staff receive vehicle records through the operations overview. The existing vehicle ops fields hold the paperwork dates and readings. Open breakdowns require repair first.
