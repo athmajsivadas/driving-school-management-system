@@ -30,3 +30,20 @@ export function postgresUrl(value, projectUrl, requireHosted = false) {
     );
   return url.href;
 }
+
+// pg parses SSL parameters in a URI before applying pool options. Use one TLS
+// configuration source, retaining the CLI and custom-CA file paths as supplied.
+export function poolOptions(value, projectUrl, ca) {
+  const connectionString = postgresUrl(value, projectUrl);
+  if (!ca || new URL(value).searchParams.has("sslrootcert"))
+    return { connectionString };
+  const url = new URL(connectionString);
+  if (!url.searchParams.has("sslrootcert")) return { connectionString };
+  for (const key of url.searchParams.keys()) {
+    if (key.startsWith("ssl") && !["sslrootcert", "sslmode"].includes(key))
+      throw Error("Unexpected TLS parameter");
+  }
+  url.searchParams.delete("sslrootcert");
+  url.searchParams.delete("sslmode");
+  return { connectionString: url.href, ssl: { ca, rejectUnauthorized: true } };
+}

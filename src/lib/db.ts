@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Pool } from "pg";
-import { postgresUrl } from "./postgres.mjs";
+import { poolOptions } from "./postgres.mjs";
 import { PGlite } from "@electric-sql/pglite";
 export const demo =
   process.env.NODE_ENV === "development" && process.env.FIRSTGEAR_DEMO === "1";
@@ -77,9 +77,10 @@ export async function transaction<T>(run: (q: Query) => Promise<T>) {
   }
   if (!process.env.DATABASE_URL) throw Error("Missing database configuration");
   const client = await (state.fgPool ??= new Pool({
-    connectionString: postgresUrl(
+    ...poolOptions(
       process.env.DATABASE_URL,
       process.env.NEXT_PUBLIC_SUPABASE_URL,
+      process.env.FIRSTGEAR_PUBLIC_CA,
     ),
     max: 4,
     connectionTimeoutMillis: 8000,

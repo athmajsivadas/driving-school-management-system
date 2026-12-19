@@ -16,7 +16,9 @@ export async function proxy(req:Request){
    const allowed = localRpc ? allowLocalRpc(req) : await transaction(q=>allowRequest(q,req));
    if(!allowed)
      return fail(429,"Too many requests. Please try again in a minute.");
- }catch{
+ }catch(error){
+   const code = (error as {code?:string})?.code;
+   console.error("Request limit unavailable", code && /^[A-Z0-9_]{2,40}$/.test(code) ? code : "UNKNOWN");
    return fail(503,"Service temporarily unavailable. Please retry in a minute.");
  }
  return NextResponse.next();

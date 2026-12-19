@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { postgresUrl } from "../src/lib/postgres.mjs";
+import { poolOptions, postgresUrl } from "../src/lib/postgres.mjs";
 
 const project = "https://example.supabase.co";
 const pooler =
@@ -54,4 +54,13 @@ test("transactions release healthy clients and discard failed rollbacks without 
  await assert.rejects(runTransaction(client,async()=>{throw original}),e=>e===original);
  assert.equal(releases[0],undefined);
  assert.ok(releases[1] instanceof Error);
+});
+
+test("serverless proxy verifies TLS without a runtime certificate file", () => {
+  const ca = readFileSync("supabase/prod-ca-2021.crt", "utf8");
+  const options = poolOptions(pooler, project, ca);
+  assert.deepEqual(options.ssl, { ca, rejectUnauthorized: true });
+  assert.equal(options.connectionString.includes("ssl"), false);
+  assert.throws(() => poolOptions(pooler.replace("verify-full", "disable"), project, ca));
+  assert.throws(() => poolOptions(pooler + "&ssl=no-verify", project, ca));
 });
