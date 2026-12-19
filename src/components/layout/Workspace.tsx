@@ -73,7 +73,9 @@ export default function Workspace({
     if (!token || operations) return;
     let live = true;
     // The API uses this access token to load the dashboard for the signed-in account.
-    fetch("/api/dashboard", { headers: { Authorization: "Bearer " + token } })
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
+    fetch("/api/dashboard", { signal: controller.signal, headers: { Authorization: "Bearer " + token } })
       .then(async (r) => {
         const j = await r.json();
         if (!live) return;
@@ -87,12 +89,14 @@ export default function Workspace({
       })
       .catch((e) => {
         if (live) {
-          tell(e.message);
+          tell(controller.signal.aborted ? "Dashboard timed out. Check your connection and retry." : e.message);
           show(undefined);
         }
-      });
+      }).finally(() => window.clearTimeout(timeout));
     return () => {
       live = false;
+      window.clearTimeout(timeout);
+      controller.abort();
     };
   }, [token, refresh, plan, operations]);
   useEffect(()=>{

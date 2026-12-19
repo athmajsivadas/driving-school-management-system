@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { transaction,demo } from "./lib/db";
-import { allowRequest } from "./lib/limits";
+import { allowLocalRpc, allowRequest } from "./lib/limits";
 
 // The matcher limits this check to API requests so loading a page or stylesheet does not consume its quota.
 export const config = { matcher: "/api/:path*" };
@@ -10,7 +10,11 @@ export async function proxy(req:Request){
  const fail=(status:number,message:string)=>NextResponse.json({error:{message}},
    {status,headers:{"Cache-Control":"no-store","Retry-After":"60"}});
  try{
-   if(!await transaction(q=>allowRequest(q,req)))
+   const localRpc = process.env.NODE_ENV === "development" &&
+     !process.env.VERCEL &&
+     /^\/api\/(dashboard|schedule|availability|waitlist|bookings(?:\/[^/]+\/(?:move|cancel))?)\/?$/.test(new URL(req.url).pathname);
+   const allowed = localRpc ? allowLocalRpc(req) : await transaction(q=>allowRequest(q,req));
+   if(!allowed)
      return fail(429,"Too many requests. Please try again in a minute.");
  }catch{
    return fail(503,"Service temporarily unavailable. Please retry in a minute.");
