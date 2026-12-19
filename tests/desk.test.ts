@@ -94,3 +94,22 @@ test("invoice sequence survives rollback, retry and split GST rounding",async()=
  assert.equal(rows[1].items[2].taxPaise,0);
  }finally{await db.close()}
 });
+
+import {queries} from "../src/features/finance/database";
+import {totals} from "../src/features/finance/ledger";
+test("refunds serialize, paid bills cannot be voided, full credit preserves original",async()=>{
+ const {db,run,other}=await setup();
+ try{
+ await run(identity);
+ const invoice=(await run({...bill,course:(await run({action:"read"}) as any).courses[0].id})).id;
+ await db.query("insert into payments(invoice_id,received_by,amount_paise,method) values($1,$2,100,'cash')",[invoice,demoId]);
+ const req={action:"correct",invoice,kind:"refund",amount:"1",method:"cash",reason:"Demo"};
+ await assert.rejects(run(req,other));
+ await assert.rejects(run({...req,kind:"void"}));
+ assert.equal((await Promise.allSettled([run(req),run(req)])).filter(r=>r.status==="fulfilled").length,1);
+ await run({...req,kind:"credit"});
+ const invoices=await db.transaction(tx=>queries((s,p)=>tx.query(s,p)).invoices(invoice));
+ assert.equal(totals(invoices[0]).outstandingPaise,0);
+ assert.equal((await db.query("select * from invoices where items<>'[]'")).rows.length,1);
+ }finally{await db.close()}
+});

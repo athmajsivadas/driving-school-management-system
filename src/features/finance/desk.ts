@@ -93,6 +93,21 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  if(totals({items:lines,payments:[]}).totalPaise>2147483647)throw Error("LIMIT");
  return one("insert into invoices(enrollment_id,items,destination) select $1,$2,$3 from firstgear_private.business where identity_data?'sac' returning id",course,JSON.stringify(lines),z.string().regex(/^[A-Z]{2}$/).parse(body.destination));
  }
+ if(action==="correct"){
+ requireAccess(owner);
+ const id=uuid.parse(body.invoice);
+ const inv=await one("select is_extra from invoices where id=$1 for update",id);
+ const original=(await queries(q).invoices(id))[0];
+ const balance=totals(original);
+ const kind=z.enum(["refund","credit","void"]).parse(body.kind);
+ if(original.correction||balance.paidPaise&&kind!=="refund"||kind==="void"&&original.payments.length)throw Error("CONFLICT");
+ const amount=kind==="refund"?paise(String(body.amount)):balance.totalPaise;
+ if(kind==="refund"&&amount>balance.paidPaise)throw Error("LIMIT");
+ if(inv.is_extra){
+ if((await rows("select id from lesson_credits where extra_invoice_id=$1",id)).length)throw Error("CREDIT_GRANTED");
+ }
+ return one("insert into firstgear_private.corrections(invoice_id,kind,amount,method,reason,actor) values($1,$2,$3,$4,$5,$6) returning id",id,kind,amount,kind==="refund"?label.parse(body.method):null,label.parse(body.reason),actor);
+ }
  // actions
  requireAccess(action==="read");
  const view:Record<string,unknown>={};
@@ -116,6 +131,10 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  }
  if(owner)view.business=await rows("select 'settings' id,identity_data::text label from firstgear_private.business");
 
+ if(office){
+ view.invoices=await rows("select i.id,s.name||' / '||coalesce(series_number,'FG-'||invoice_number) label from firstgear_private.bills i join enrollments e on e.id=i.enrollment_id join students s on s.id=e.student_id where correction is null");
+ view.notes=await rows("select c.id,coalesce(series_number,'FG-'||invoice_number)||' / '||c.kind||' / INR '||round(c.amount/100.0,2)||' / '||reason label from firstgear_private.corrections c join invoices i on i.id=c.invoice_id");
+ }
  // views
  return view;
 }

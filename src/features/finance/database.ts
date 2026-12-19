@@ -12,7 +12,7 @@ import { service } from "../instructors/service.server";
 export async function extraOffers(q: Query, warnings?: {label:string;reason:string;invoiceId?:string}[]) {
   const { rows } = queries(q);
   const offers = await rows(`select e.id,s.name||' · '||c.name label,e.terms,
-    (select i.id from invoices i where i.enrollment_id=e.id and i.is_extra
+    (select i.id from firstgear_private.bills i where i.correction is null and i.enrollment_id=e.id and i.is_extra
       and not exists(select 1 from lesson_credits where extra_invoice_id=i.id)
       order by i.issued_at desc limit 1) pending,
     (select tax_bps from extra_lesson_price) as extra_tax,
@@ -102,11 +102,11 @@ export function queries(q: Query) {
   // Load billing records together with the payments needed to calculate each remaining balance.
   async function invoices(id?: string) {
     return rows<Invoice>(
-      `select i.id, coalesce(series_number,'FG-'||invoice_number) as number,issued_at "issuedAt",concat_ws(' / ',seller->>'name',seller->>'address',seller->>'state',seller->>'gstin',seller->>'phone',seller->>'email') school,s.name student,c.name course,i.items,
+      `select i.id, coalesce(series_number,'FG-'||invoice_number) as number,issued_at "issuedAt",concat_ws(' / ',seller->>'name',seller->>'address',seller->>'state',seller->>'gstin',seller->>'phone',seller->>'email') school,s.name student,c.name course,i.effective_items items,i.correction,
    coalesce(receipts.entries,'[]') payments
-   from invoices i left join (
+   from firstgear_private.bills i left join (
      select p.invoice_id,json_agg(json_build_object('paymentId',p.id,'receivedAt',p.received_at,'method',p.method,'amountPaise',p.amount_paise) order by received_at,p.id) entries
-     from payments p where ($1::uuid is null or p.invoice_id=$1) group by p.invoice_id
+     from firstgear_private.cashbook p where ($1::uuid is null or p.invoice_id=$1) group by p.invoice_id
    ) receipts on receipts.invoice_id=i.id join enrollments e on e.id=i.enrollment_id join students s on s.id=e.student_id join courses c on c.id=e.course_id where ($1::uuid is null or i.id=$1) order by issued_at desc`,
       id ?? null,
     );

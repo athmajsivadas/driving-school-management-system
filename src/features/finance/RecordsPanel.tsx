@@ -54,6 +54,10 @@ export function Desk({token,role}:{token:string;role:string}){
 {office&&<><h2>Itemised invoice</h2>
  <p>Set business details first. Enter destination state code, tax rates in basis points and additional amounts in rupees. Use zero for unused lines.</p>
  {form("Issue course invoice","issue",{course:"@courses",destination:"text",courseBps:"number",service:"text",serviceBps:"number",government:"text"})}</>}
+{owner&&<><h2>Corrections</h2>
+ <p>Refund in rupees and select payout method. For full unpaid credit or void, enter 0. A void requires no previous payments.</p>
+ {form("Post correction","correct",{invoice:"@invoices",kind:"refund|credit|void",amount:"text",method:"cash|upi|card",reason:"text"})}
+ {data.notes?.map(n=><p key={n.id}>{n.label}</p>)}</>}
 {/* forms */}
  </details>
 }

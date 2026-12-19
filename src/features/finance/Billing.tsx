@@ -31,7 +31,7 @@ export function Billing({invoices,send,enrollments,offers,role,extraPrice,extraW
  <select value={filter} aria-label="Payment status"  className={field} onChange={e=>set(e.target.value)}>{['All','Paid','Partial','Unpaid'].map(f=><option key={f}>{f}</option>)}</select>
  {list.map(i=><button className="block min-h-11 text-left" key={i.id} onClick={()=>choose(i.id)}>{i.number} · {i.student} · {money(totals(i).outstandingPaise)} due</button>)}</div>
  {!invoice?<p>No matching invoices.</p>:<article className={panel} key={invoice.id}>
- <h2 className="text-xl font-semibold">{invoice.school} · Invoice {invoice.number}</h2>
+ <h2 className="text-xl font-semibold">{invoice.school} · Invoice {invoice.number} {invoice.correction}</h2>
  <p>{invoice.student} · {invoice.course} · {new Date(invoice.issuedAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}</p>
  <table className="w-full text-left"><thead><tr><th>Charge</th><th>Base</th><th>Tax</th></tr></thead><tbody>
  {invoice.items.map((l,i)=><tr key={i}><td>{l.kind} {l.code} {l.taxBasisPoints!=null&&l.taxBasisPoints/100+"%"}
