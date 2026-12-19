@@ -22,5 +22,5 @@ export function Today({stops,id,send,now,minutes,earned,actions}:{stops:Stop[];i
  </article>)}
  <p>{minutes} minutes taught · {money(earned)} earned</p>
  <Submit label="Submit leave" run={(f,k)=>send('leaves',{instructorId:id,kind:str(f,'kind'),startsAt:str(f,'from')+':00+05:30',endsAt:str(f,'to')+':00+05:30'},k)}>
- <Input name="kind" label="Request" options={['leave','sick','absence']}/><Input name="from" type="datetime-local" label="From (IST)"/><Input name="to" type="datetime-local" label="Until (IST)"/></Submit></section>
+ <p>Sick and absence reports take effect immediately. Other leave needs approval.</p><Input name="kind" label="Request" options={['leave','sick','absence']}/><Input name="from" type="datetime-local" label="From (IST)"/><Input name="to" type="datetime-local" label="Until (IST)"/></Submit></section>
 }

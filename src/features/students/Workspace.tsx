@@ -11,6 +11,7 @@ import { api, setBearer, local } from "./client";
 import { useAction, useData, Field, primary, panel, button } from "./ui";
 import { puneDate } from "../licence/dates";
 type Slot = {
+  preference?:string; womanInstructor?:boolean;
   startsAt: string;
   endsAt: string;
   instructorId: string;
@@ -45,7 +46,7 @@ function Slots({
       date,
   );
   const { run, busy, notice } = useAction();
-  const { slots, filter } = useInstructorFilter(data?.slots);
+  const { slots, filter,preference } = useInstructorFilter(data?.slots);
   return (
     <section className={panel}>
       <h2>{trial ? "Book trial" : "Book practical lesson"}</h2>
@@ -83,7 +84,7 @@ function Slots({
                 )
                   void run(async () => {
                     if (trial) {
-                      trial.resolve(s);
+                      trial.resolve({...s,preference});
                       close(true);
                       return;
                     }
@@ -91,6 +92,7 @@ function Slots({
                       await api("bookings", {
                         enrollmentId: id,
                         kind: "practical",
+                        preference,
                         startsAt: s.startsAt,
                         instructorId: s.instructorId,
                         vehicleId: s.vehicleId,

@@ -11,14 +11,15 @@ import { service } from "../instructors/service.server";
 export async function extraOffers(q: Query) {
   const { rows } = queries(q);
   const offers = await rows(`select e.id,s.name||' · '||c.name label,e.terms,
-    coalesce(nullif(current_setting('school.extra_paise',true),''),$1)::int price
+    (select tax_bps from extra_lesson_price) as extra_tax,
+    coalesce((select price_paise from extra_lesson_price),nullif(current_setting('school.extra_paise',true),'')::int,$1::int) price
     from enrollments e join students s on s.id=e.student_id join courses c on c.id=e.course_id
     where e.status='active' and s.status='active'
     and not exists(select 1 from lesson_credits where enrollment_id=e.id and state='available')
     and not exists(select 1 from invoices i where i.enrollment_id=e.id and i.is_extra
       and not exists(select 1 from lesson_credits where extra_invoice_id=i.id))`, demo ? '45000' : null);
-  return offers.flatMap(({id,label,terms,price}) => {
-    const tax = terms.taxBasisPoints ?? (demo ? 0 : undefined);
+  return offers.flatMap(({id,label,terms,price,extra_tax}) => {
+    const tax = extra_tax ?? terms.taxBasisPoints ?? (demo ? 0 : undefined);
     if (!Number.isInteger(tax) || tax < 0 || !price || price < 0) return [];
     const item = charge("extra",price,tax);
     return [{id,label,item,amountPaise:price + item.taxPaise}];
@@ -293,7 +294,7 @@ export async function execute(
     },
   };
   const store: Store = { roster, transaction: (run) => run(tx) };
-  if (!["extras", "payments", "breakdowns", "repair", "settlePayroll", "capacity", "usage"].includes(action))
+  if (!["extraPrice","extras", "payments", "breakdowns", "repair", "settlePayroll", "capacity", "usage"].includes(action))
     return service(store, actor)(action, target, body, key);
   if (!key) throw Error("INVALID_INPUT");
   return once(
@@ -303,6 +304,12 @@ export async function execute(
     action + "/" + target,
     body as Record<string, unknown>,
     async () => {
+      if(action==="extraPrice"){
+        const {pricePaise,taxBps}=body as {pricePaise:number;taxBps:number};
+        return one(`insert into extra_lesson_price(price_paise,tax_bps,updated_by) values($1,$2,$3)
+          on conflict(singleton) do update set price_paise=excluded.price_paise,tax_bps=excluded.tax_bps,
+          updated_by=excluded.updated_by,updated_at=now() returning price_paise "pricePaise",tax_bps "taxBps"`,pricePaise,taxBps,actor.id);
+      }
       if (action === "extras") {
         const order = body as { enrollmentId:string; amountPaise:number; confirmed:boolean };
         const offer = (await extraOffers(q)).find(o => o.id === order.enrollmentId);

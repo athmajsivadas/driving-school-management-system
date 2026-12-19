@@ -38,7 +38,7 @@ export const instant = z.string().datetime({ offset: true });
 export function trialRequest(
   studentId: string,
   courseId: string,
-  slot: { startsAt: string; vehicleId: string; instructorId: string },
+  slot: { preference?:string; startsAt: string; vehicleId: string; instructorId: string },
 ) {
   return { studentId, courseId, ...slot, kind: "trial" as const };
 }

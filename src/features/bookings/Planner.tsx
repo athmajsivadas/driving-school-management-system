@@ -10,6 +10,7 @@ const pretty = (s: string, opts: Intl.DateTimeFormatOptions) =>
 const time = (s: string) =>
   pretty(s, { hour: "2-digit", minute: "2-digit", hour12: false });
 type Slot = {
+  womanInstructor?: boolean;
   startsAt: string;
   endsAt: string;
   instructorId: string;
@@ -18,6 +19,8 @@ type Slot = {
   instructor: string;
 };
 type Lesson = {
+  instructor_preference: "specific" | "woman" | "any";
+  instructor_id: string;
   id: string;
   enrollment_id: string | null;
   name: string;
@@ -27,6 +30,7 @@ type Lesson = {
   ends_at: string;
 };
 type Schedule = {
+  watches?: { enrollmentId: string; startsAt: string; preference: string }[];
   profile: { display_name: string; role: string };
   enrollments: {
     id: string;
@@ -47,6 +51,8 @@ export default function Planner({ token }: { token: string }) {
   const [message, tell] = useState("");
   const [busy, setBusy] = useState(false);
   const [rev, bump] = useState(0);
+  const [wanted, want] = useState("07:00");
+  const [missed, miss] = useState("");
   const [start, pick] = useState("");
   const enrollment = data?.enrollments.find((e) => e.id === id);
   async function call(path: string, body?: object) {
@@ -122,7 +128,7 @@ export default function Planner({ token }: { token: string }) {
           ? cancel.enrollment_id
             ? {}
             : { kind: "trial" }
-          : { ...choice, enrollmentId: id },
+          : { ...choice, preference, enrollmentId: id },
       );
       tell(
         cancel
@@ -132,17 +138,47 @@ export default function Planner({ token }: { token: string }) {
             : "Lesson confirmed.",
       );
       move(undefined);
+      miss("");
     } catch (e) {
+      if (!cancel && choice) {
+        miss(choice.startsAt);
+        want(time(choice.startsAt));
+      }
       tell((e as Error).message);
     } finally {
       bump((n) => n + 1);
       setBusy(false);
     }
   }
-  const { slots, filter } = useInstructorFilter(available, () =>
-    choose(undefined),
-  );
+  const { slots, filter, preference, preferred, setPreferred } =
+    useInstructorFilter(available, () => choose(undefined));
   const times = [...new Set(slots?.map((s) => s.startsAt))];
+  const requested =
+    date && wanted ? Date.parse(date + "T" + wanted + ":00+05:30") : NaN;
+  const suggested = times.find((t) => Date.parse(t) >= requested);
+  const watches = data?.watches?.filter((w) => w.enrollmentId === id) ?? [];
+  async function watch(startsAt: string, remove = false) {
+    setBusy(true);
+    try {
+      await call("waitlist", {
+        enrollmentId: id,
+        startsAt,
+        preference,
+        instructorId: preference === "specific" ? preferred : undefined,
+        remove,
+      });
+      tell(
+        remove
+          ? "Removed from waitlist."
+          : "Watching this time. Check your dashboard for an opening. No credit reserved.",
+      );
+      bump((n) => n + 1);
+    } catch (e) {
+      tell((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       <main>
@@ -174,7 +210,11 @@ export default function Planner({ token }: { token: string }) {
                     <select
                       disabled={!!moving}
                       value={id}
-                      onChange={(e) => select(e.target.value)}
+                      onChange={(e) => {
+                        select(e.target.value);
+                        setPreferred("");
+                        miss("");
+                      }}
                     >
                       {data.enrollments.map((e) => (
                         <option key={e.id} value={e.id}>
@@ -197,6 +237,85 @@ export default function Planner({ token }: { token: string }) {
                     />
                   </label>
                   {filter}
+                  <label>
+                    Preferred time · IST
+                    <input
+                      type="time"
+                      step="900"
+                      min="06:00"
+                      max="19:30"
+                      value={wanted}
+                      onChange={(e) => want(e.target.value)}
+                    />
+                  </label>
+                  {slots && Number.isFinite(requested) && (
+                    <>
+                      {missed && (
+                        <p role="status">
+                          Availability refreshed. Choose a new slot before
+                          confirming.
+                        </p>
+                      )}
+                      {suggested && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pick(suggested);
+                            choose(slots.find((s) => s.startsAt === suggested));
+                          }}
+                        >
+                          First available at or after {wanted} ·{" "}
+                          {time(suggested)}
+                        </button>
+                      )}
+                      {!suggested && (
+                        <p>
+                          No later opening with this preference. Try another
+                          date or change your preference.
+                        </p>
+                      )}
+                      {data.profile.role === "learner" &&
+                        !moving &&
+                        requested > Date.now() &&
+                        !times.some((t) => Date.parse(t) === requested) &&
+                        !watches.some(
+                          (w) => Date.parse(w.startsAt) === requested,
+                        ) && (
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              watch(new Date(requested).toISOString())
+                            }
+                          >
+                            Join waitlist for {wanted}
+                          </button>
+                        )}
+                    </>
+                  )}
+                  {watches.map((w) => (
+                    <p key={w.startsAt}>
+                      Watching{" "}
+                      {pretty(w.startsAt, {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}{" "}
+                      · {w.preference}{" "}
+                      <button
+                        disabled={busy}
+                        onClick={() => watch(w.startsAt, true)}
+                      >
+                        Remove
+                      </button>
+                    </p>
+                  ))}
+                  {enrollment?.credits === 0 && (
+                    <p>
+                      No remaining credits. Ask staff to quote an extra lesson.
+                      One credit is added after full payment.
+                    </p>
+                  )}
                   <div className="row">
                     <h3>Available times</h3>
                     <span>{times.length} slots</span>
@@ -294,6 +413,13 @@ export default function Planner({ token }: { token: string }) {
                         disabled={busy}
                         onClick={() => {
                           if (!l.enrollment_id) return;
+                          setPreferred(
+                            l.instructor_preference === "specific"
+                              ? l.instructor_id
+                              : l.instructor_preference === "woman"
+                                ? "woman"
+                                : "",
+                          );
                           move(l);
                           select(l.enrollment_id);
                           window.scrollTo(0, 0);

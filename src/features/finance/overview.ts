@@ -19,6 +19,7 @@ export async function overview(q: Query, actor: Session) {
   const billing = async () => ({
     invoices: await invoices(),
     offers: await extraOffers(q),
+    extraPrice:(await rows<{price:number;tax:number}>("select price_paise price,tax_bps tax from extra_lesson_price"))[0]??null,
     enrollments: await rows<{ id: string; label: string }>(
       `select e.id,s.name||' · '||c.name label from enrollments e join students s on s.id=e.student_id join courses c on c.id=e.course_id where not exists(select 1 from invoices where enrollment_id=e.id and not is_extra)`,
     ),

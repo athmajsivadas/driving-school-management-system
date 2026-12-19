@@ -8,7 +8,7 @@ FirstGear needs a shared timetable for 10 instructors, 12 cars and 6 scooters. T
 
 Use Node 24. Run `npm ci` and then `npm run demo`. Open the printed localhost URL. This development-only mode uses an in-memory PGlite database with a fictional admin, three learners and 31 days of shifts. Restarting the process resets all data. Select a learner, date, time and vehicle, then book, move or cancel a lesson.
 
-For a new Supabase project, apply all SQL migrations in filename order through 20261219111739_admissions. Keep seed.sql local. Set the approved course tax in FIRSTGEAR_COURSE_TAX_BPS (0–10000 basis points) or the school.course_tax_bps database setting before enrollment and set instructor hourly rates in Operations.
+For a new Supabase project, apply all SQL migrations in filename order through 20261219115028_rush. Keep seed.sql local. Set the approved course tax in FIRSTGEAR_COURSE_TAX_BPS (0–10000 basis points) or the school.course_tax_bps database setting before enrollment and set instructor hourly rates in Operations.
 
 Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY and server-only DATABASE_URL for the same project. The server needs a trusted Postgres connection for admissions, operations, trials and attendance. Practical scheduling and dashboards use authenticated Supabase RPCs. Keep FIRSTGEAR_DEMO off and run npm run dev. Only legacy bucket downloads require server-only SUPABASE_SERVICE_ROLE_KEY. Provision a matching profiles row for each Auth account.
 
@@ -26,7 +26,7 @@ After sign-in, admin, staff, instructor, learner and guardian accounts open /adm
 
 Use /students to record an enquiry, schedule a trial, enroll, manage licences and record attendance. Admins and assigned instructors can save drafts before a lesson ends and publish attendance afterward. Practical lessons use one reserved credit. An absence uses that credit without creating payroll. /operations manages billing, resources, payroll and reports. A breakdown replaces compatible future lesson vehicles where possible and leaves test vehicles for manual review.
 
-See [API contracts](docs/API_CONTRACTS.md) for scheduling and retries. After 012, apply 20261219111739_admissions before starting this release.
+See [API contracts](docs/API_CONTRACTS.md) for scheduling and retries. After 012, apply 20261219111739_admissions and then 20261219115028_rush before starting this release.
 
 ## Enquiries, documents and phone signing
 
@@ -37,7 +37,7 @@ In Documents, proofs and photos follow the learner. Choose Signature for each en
 ## Pickup, billing and reminders
 
 - Enter a pickup location for a car learner to reserve travel time before new lessons and trials. The default is 15 minutes. Set the database parameter `school.pickup_minutes` to 0–120 minutes to change it. Existing reservations keep their original start. Choose an instructor in the planner to limit results to that person.
-- Set `school.extra_paise` to the approved base price in paise. The local demo uses ₹450. Billing offers an extra lesson when no credits are available, the enrollment has a tax rate and no extra invoice is pending. Confirm consent, issue the separate invoice and record receipts. Full settlement grants one credit.
+- Admins can set the approved price in rupees and tax in basis points under Operations → Billing → Extra lesson pricing. This overrides the legacy `school.extra_paise` setting. The local demo uses ₹450. Billing offers an extra lesson when no credits are available, a tax rate is configured and no extra invoice is pending. Confirm consent, issue the separate invoice and record receipts. Full settlement grants one credit.
 - Run `node --env-file-if-exists=.env.local --import tsx scripts/reminders.ts` with DATABASE_URL for a read-only check. Schedule the same command with `--send` every five minutes only after setting REMINDER_WEBHOOK and REMINDER_TOKEN on the server. The trusted HTTPS endpoint must accept a bearer token, deduplicate by Idempotency-Key and resolve the recipient profile UUID. JSON contains id, recipient, startsAt and message. Return 2xx only after accepting delivery. Each run handles up to 100 due lessons and stops on failure. Monitor nonzero exits and retry. No messages go out by default.
 
 ## Course catalogue
@@ -54,3 +54,9 @@ In Documents, proofs and photos follow the learner. Choose Signature for each en
 Enroll a learner, reserve a car and instructor, then attempt an overlapping booking. The system should reject the conflict and offer a free slot. After the lesson, the instructor records feedback that the learner and their next instructor can see.
 
 Use fictional learner records for demos. Keep credentials, signatures and identity documents out of Git.
+
+## Monday rush check
+
+Use a linked learner with an active enrollment and credits. In Operations, verify shifts and qualifications and mark only instructors who opt into woman instructor requests. In the planner choose Monday, 07:00 IST and the preference. If the time is full, choose a later opening or watch that time on the dashboard. A watch never books automatically. Lesson reminders appear in the dashboard from 24 hours before the start.
+
+Run `node scripts/rush-check.cjs` against a disposable local PostgreSQL cluster with the anon, authenticated and service_role roles, using a database administrator with permission to create databases and assume authenticated. The script uses 127.0.0.1, PGPORT, PGUSER and standard PostgreSQL authentication. It creates and drops its own database and races 15 independent sessions for four instructor slots with one sickness and one unavailable car.

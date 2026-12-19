@@ -14,6 +14,7 @@ export class Issue extends Error {
 const forbidden = () =>
   new Issue(403, "FORBIDDEN", "This account cannot manage that lesson.");
 const slot = z.object({
+  preference:z.enum(["woman","any","specific"]).default("any"),
   startsAt: z.iso.datetime({ offset: true }),
   vehicleId: z.uuid(),
   instructorId: z.uuid(),
@@ -30,6 +31,8 @@ export async function schedule(
   input: unknown,
   key?: string,
 ) {
+  // Waitlist writes use the learner-only Supabase RPC. Never treat them as bookings.
+  if (path === "waitlist") throw forbidden();
   const read = ["schedule", "availability"].includes(path);
   if (!read) await q("lock table bookings in share row exclusive mode");
   const profile = (await q("select * from profiles where id=$1", [actor]))
@@ -161,7 +164,7 @@ export async function schedule(
   if (path === "schedule") {
     const lessons = (
       await q(
-        `select b.id,b.enrollment_id,b.starts_at,b.ends_at,s.name,i.name instructor,v.registration from bookings b join students s on s.id=b.student_id join vehicles v on v.id=b.vehicle_id join instructors i on i.id=b.instructor_id where ($1 or s.profile_id=$2) and b.status='confirmed' and b.ends_at>now() order by b.starts_at`,
+        `select b.id,b.instructor_id,b.instructor_preference,b.enrollment_id,b.starts_at,b.ends_at,s.name,i.name instructor,v.registration from bookings b join students s on s.id=b.student_id join vehicles v on v.id=b.vehicle_id join instructors i on i.id=b.instructor_id where ($1 or s.profile_id=$2) and b.status='confirmed' and b.ends_at>now() order by b.starts_at`,
         [staff, actor],
       )
     ).rows;
@@ -267,7 +270,7 @@ export async function schedule(
   const options = (
     await q(
       `with times as (select t a,t+$2::int*interval '1 minute' b from generate_series($1::date+time '06:00',$1::date+time '20:00', interval '15 minutes') localtime_series(x) cross join lateral (select x at time zone 'Asia/Kolkata' t) tz)
- select a as "startsAt",b as "endsAt",i.id as "instructorId",v.id as "vehicleId",i.name instructor,v.registration vehicle
+ select a as "startsAt",b as "endsAt",i.id as "instructorId",v.id as "vehicleId",i.name instructor,v.registration vehicle,coalesce(i.ops->>'womanInstructor'='true',false) as "womanInstructor"
  from times cross join instructors i cross join vehicles v
  cross join (select pickup_buffer($4::uuid,$3::text) as travel) pickup
  where a-travel>now() and ((a at time zone 'Asia/Kolkata')::time - time '06:00')>=travel and b<= (($1::date+time '20:00') at time zone 'Asia/Kolkata')
@@ -286,7 +289,7 @@ export async function schedule(
       o.instructorId === selection.instructorId &&
       o.vehicleId === selection.vehicleId,
   );
-  if (!chosen)
+  if (!chosen || (selection.preference==='woman' && !chosen.womanInstructor))
     throw new Issue(
       409,
       "SLOT_CONFLICT",
@@ -295,7 +298,7 @@ export async function schedule(
   if (request) {
     const bookingId = (
       await q(
-        "insert into bookings(student_id,trial_course_id,instructor_id,vehicle_id,starts_at,ends_at,kind) values($1,$2,$3,$4,$5,$6,'trial') returning id",
+        "insert into bookings(student_id,trial_course_id,instructor_id,vehicle_id,starts_at,ends_at,kind,instructor_preference) values($1,$2,$3,$4,$5,$6,'trial',$7) returning id",
         [
           request.studentId,
           request.courseId,
@@ -303,6 +306,7 @@ export async function schedule(
           chosen.vehicleId,
           chosen.startsAt,
           chosen.endsAt,
+          selection.preference,
         ],
       )
     ).rows[0].id;
@@ -336,7 +340,7 @@ export async function schedule(
     );
   const bookingId = (
     await q(
-      "insert into bookings(enrollment_id,student_id,instructor_id,vehicle_id,starts_at,ends_at) values($1,$2,$3,$4,$5,$6) returning id",
+      "insert into bookings(enrollment_id,student_id,instructor_id,vehicle_id,starts_at,ends_at,instructor_preference) values($1,$2,$3,$4,$5,$6,$7) returning id",
       [
         e.id,
         e.student_id,
@@ -344,6 +348,7 @@ export async function schedule(
         chosen.vehicleId,
         chosen.startsAt,
         chosen.endsAt,
+        selection.preference,
       ],
     )
   ).rows[0].id;
@@ -353,12 +358,12 @@ export async function schedule(
   );
   if (e.profile_id)
     await q(
-      "insert into notifications(recipient_id,event_key,due_at,message) values($1,$2,$3::timestamptz-interval '24 hours',$4)",
+      "insert into notifications(recipient_id,event_key,due_at,message) values($1,$2,$3::timestamptz-interval '24 hours','Lesson '||to_char($3::timestamptz at time zone 'Asia/Kolkata','DD Mon HH24:MI')||' IST with '||$4::text)",
       [
         e.profile_id,
         "lesson:" + bookingId,
         chosen.startsAt,
-        "Upcoming lesson with " + chosen.instructor,
+        chosen.instructor,
       ],
     );
   return save({

@@ -92,6 +92,13 @@ export default function Workspace({
       live = false;
     };
   }, [token, refresh, plan, operations]);
+  useEffect(()=>{
+    if(!token || operations || plan)return;
+    const refreshNotices=()=>{if(document.visibilityState==="visible")reload(n=>n+1)};
+    const timer=setInterval(refreshNotices,60000);
+    document.addEventListener("visibilitychange",refreshNotices);
+    return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",refreshNotices)};
+  },[token,operations,plan]);
   async function logout() {
     await auth?.signOut({ scope: "local" });
     tell("");

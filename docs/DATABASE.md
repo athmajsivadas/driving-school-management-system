@@ -40,6 +40,12 @@ Test policies with separate users. Index foreign keys and time-based lookups. Ap
 
 ## Release migrations
 
-Apply 011 and 012 together after 010. The course invoice remains unique per enrollment through a partial index. An extra invoice can grant at most one credit through lesson_credits.extra_invoice_id. Use the server billing transaction for payments. Set school.extra_paise and school.course_tax_bps before selling extras.
+Apply 011 and 012 together after 010. The course invoice remains unique per enrollment through a partial index. An extra invoice can grant at most one credit through lesson_credits.extra_invoice_id. Use the server billing transaction for payments. Configure the approved extra price and tax in Billing before selling extras.
 
 Bookings store occupied_from to include travel before the lesson. The trigger uses school.pickup_minutes (default 15) for new car lessons with a pickup address. Existing reservations retain their original start. Both the HTTPS scheduler and reserve_rto check occupied_from. The reminder worker locks a due notification while awaiting webhook acceptance and uses its UUID for deduplication. See README for setup.
+
+## Rush migration
+
+Apply 20261219111739_admissions followed by 20261219115028_rush. The migration adds no pricing or instructor data. extra_lesson_price holds a single admin-approved rate and tax for new quotes. lesson_waitlist stores a learner's preferred start and instructor criteria. Both tables deny direct browser access. The schedule and notices functions scope watches to the authenticated learner.
+
+bookings.instructor_preference records any, specific or woman. Only explicit instructors.ops.womanInstructor flags qualify. Inserting an approved leave runs firstgear_private.cover_leave under the booking lock. It preserves the vehicle and credit on reassignment, releases the credit on a school cancellation and flags lessons already underway for manual review.

@@ -50,7 +50,7 @@ export function service(store:Store,actor:Session){
       case 'leaves':{
         const input=body as Input<'leaves'>
         if(actor.role==='instructor'&&!await tx.ownsInstructor(actor.id,input.instructorId))throw Error('FORBIDDEN')
-        const absent=input.kind==='absence'
+        const absent=input.kind==='absence'||input.kind==='sick'
         const id=await tx.requestLeave({...input,status:absent?'approved':'pending'})
         if(absent){
           const affected=await tx.availabilityChanged('instructor',input.instructorId)

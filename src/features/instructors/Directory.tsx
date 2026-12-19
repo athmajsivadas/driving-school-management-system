@@ -27,15 +27,20 @@ export function Directory({data,snapshot,send,now,reservations,lessons}:Props){
  <Input name="vehicleType" label="Category" options={['car','scooter']} value={v?.vehicleType}/>
  <Input name="status" label="Operational status" options={['available','maintenance','inactive']} value={v?.status}/>
  <label><input type="checkbox" name="dualControl" defaultChecked={v?.dualControl}/> Dual controls</label></Submit>}</>:
- <><Submit label="Save instructor" run={(f,k)=>send('instructors',{id:p?.id,name:str(f,'name'),phone:str(f,'phone'),active:f.has('active'),qualifications:f.getAll('type'),preferences:str(f,'preferences'),hourlyRatePaise:Math.round(Number(f.get('rate'))*100),experienceYears:Number(f.get('experienceYears'))},k)}>
+ <><Submit label="Save instructor" run={(f,k)=>send('instructors',{id:p?.id,name:str(f,'name'),phone:str(f,'phone'),active:f.has('active'),womanInstructor:f.has('womanInstructor'),qualifications:f.getAll('type'),preferences:str(f,'preferences'),hourlyRatePaise:Math.round(Number(f.get('rate'))*100),experienceYears:Number(f.get('experienceYears'))},k)}>
  <Input name="name" label="Full name" value={p?.name}/><Input name="phone" type="tel" label="Phone" value={p?.phone}/>
  <label>Hourly rate (INR)<input className={field} {...numeric("money",0,21474836.47)} name="rate" required defaultValue={p?.hourlyRatePaise==null?"":p.hourlyRatePaise/100}/></label>
  <Input name="experienceYears" label="Teaching experience (years)" type="number" value={p?.experienceYears}/>
  <Input name="preferences" label="Preferences" optional value={p?.preferences}/>
  {(['car','scooter'] as const).map(t=><label key={t}><input type="checkbox" name="type" value={t} defaultChecked={p?.qualifications.includes(t)}/> Qualified for {t}</label>)}
+ <label><input type="checkbox" name="womanInstructor" defaultChecked={p?.womanInstructor??false}/> Listed for woman instructor requests</label>
  <label><input type="checkbox" name="active" defaultChecked={p?.active??true}/> Active</label></Submit>
  {p&&<><p>{p.hourlyRatePaise==null?"Rate unset":money(p.hourlyRatePaise)} / hour · {assigned.filter(l=>l.status==='completed').reduce((a,l)=>a+(l.actualMinutes??0),0)} minutes taught</p>
  <details><summary>Assigned lessons ({assigned.length})</summary>{assigned.map(l=><p key={l.startsAt}>{l.student} · {l.startsAt} – {l.endsAt} · {l.status}</p>)}</details>
+ <details><summary className="cursor-pointer py-3 font-semibold">Report sickness or absence</summary>
+ <p>Blocks new bookings immediately. Future lessons get matching cover or are cancelled without charge.</p>
+ <Submit label="Block availability" confirm="Apply this absence and process affected lessons?" run={(f,k)=>send('leaves',{instructorId:id,kind:str(f,'kind'),startsAt:str(f,'from')+':00+05:30',endsAt:str(f,'to')+':00+05:30'},k)}>
+ <Input name="kind" label="Reason" options={['sick','absence']}/><Input name="from" type="datetime-local" label="From (IST)"/><Input name="to" type="datetime-local" label="Until (IST)"/></Submit></details>
  <h3 className="font-semibold">Weekly availability · IST</h3>
  <Submit label="Add shifts" run={(f,k)=>send('shifts',{instructorId:id,from:str(f,'from'),weekdays:f.getAll('day').map(Number),start:str(f,'start'),end:str(f,'end')},k)}>
  <Input name="from" type="date" label="Week starting"/><div className="flex flex-wrap gap-3">{'Sun Mon Tue Wed Thu Fri Sat'.split(' ').map((d,i)=><label key={d}><input type="checkbox" name="day" value={i}/>{d}</label>)}</div>

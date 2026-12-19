@@ -1,13 +1,22 @@
 import { useState } from "react";
 
 export function useInstructorFilter<
-  T extends { instructorId: string; instructor: string },
+  T extends {
+    instructorId: string;
+    instructor: string;
+    womanInstructor?: boolean;
+  },
 >(available: T[] | undefined, reset?: () => void) {
   const [preferred, setPreferred] = useState("");
   const names = new Map(available?.map((s) => [s.instructorId, s.instructor]));
-  const slots = preferred
-    ? available?.filter((s) => s.instructorId === preferred)
-    : available;
+  const preference =
+    preferred === "woman" ? "woman" : preferred ? "specific" : "any";
+  const slots =
+    preferred === "woman"
+      ? available?.filter((s) => s.womanInstructor)
+      : preferred
+        ? available?.filter((s) => s.instructorId === preferred)
+        : available;
   const filter = (
     <label>
       Preferred instructor
@@ -19,7 +28,8 @@ export function useInstructorFilter<
         }}
       >
         <option value="">Any available instructor</option>
-        {preferred && !names.has(preferred) && (
+        <option value="woman">Woman instructor</option>
+        {preferred && preferred !== "woman" && !names.has(preferred) && (
           <option value={preferred}>Selected instructor unavailable</option>
         )}
         {Array.from(names, ([id, name]) => (
@@ -30,5 +40,5 @@ export function useInstructorFilter<
       </select>
     </label>
   );
-  return { slots, filter };
+  return { slots, filter, preferred, setPreferred, preference };
 }

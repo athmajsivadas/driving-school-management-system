@@ -21,6 +21,7 @@ const steps = [
     "20261219111739_admissions",
     "to_regclass('firstgear_private.document_files')",
   ],
+  ["20261219115028_rush", "to_regclass('public.lesson_waitlist')"],
 ];
 
 const preflight = `
@@ -41,7 +42,7 @@ const verify = `
 do $check$
 declare t text; f text;
 begin
- foreach t in array array['leave_requests','breakdowns','invoices','payments','vehicle_usage','vehicle_capacity','fleet_events','payroll','licences','documents','course_reviews','training_drafts','assessments','rto_tests','questions','test_attempts','test_answers'] loop
+ foreach t in array array['extra_lesson_price','lesson_waitlist','leave_requests','breakdowns','invoices','payments','vehicle_usage','vehicle_capacity','fleet_events','payroll','licences','documents','course_reviews','training_drafts','assessments','rto_tests','questions','test_attempts','test_answers'] loop
    if not exists(select 1 from pg_class where oid=to_regclass('public.'||t) and relrowsecurity) then
      raise exception 'Missing table or RLS on %',t;
    end if;
@@ -64,7 +65,10 @@ begin
     raise exception 'Private file permissions invalid';
  end if;
  perform date_of_birth,guardian_name,guardian_relationship,guardian_phone from students limit 0;
- perform occupied_from from bookings limit 0;
+ if not exists(select from pg_trigger where tgrelid='public.leaves'::regclass and tgname='cover_leave' and tgenabled in ('O','A')) then
+   raise exception 'Missing instructor cover trigger';
+ end if;
+ perform instructor_preference,occupied_from from bookings limit 0;
  perform is_extra from invoices limit 0;
  perform extra_invoice_id from lesson_credits limit 0;
  perform trial_course_id from bookings limit 0;
@@ -95,7 +99,7 @@ if (mode === "sql") {
   process.stdout.write(
     "begin;\n" +
       sql +
-      "\ncommit;\nselect 'FirstGear admissions verified' as result;\n",
+      "\ncommit;\nselect 'FirstGear rush verified' as result;\n",
   );
 } else if (mode === "apply" || mode === "check") {
   const db = new Client({
@@ -111,7 +115,7 @@ if (mode === "sql") {
     await db.query("begin");
     await db.query(mode === "apply" ? sql : preflight + verify);
     await db.query("commit");
-    console.log("Verified FirstGear through 20261219111739_admissions.");
+    console.log("Verified FirstGear through 20261219115028_rush.");
   } catch (error) {
     await db.query("rollback").catch(() => {});
     console.error(

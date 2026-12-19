@@ -68,3 +68,10 @@ Use 401 for missing authentication, 403 for denied access, 404 for missing recor
 - Enquiry contact fields include dateOfBirth (YYYY-MM-DD or empty), guardianName, guardianRelationship and guardianPhone. Supply all guardian fields together. AGE_REQUIRED blocks enrollment and trials until the learner turns 18 in Pune.
 - POST /api/documents accepts a private PDF, JPEG or PNG up to 5 MiB. Signatures require a PNG, enrollmentId and consent=yes. A second submission with a different key for a collected document returns 409. POST /api/documents/download authorizes the learner or staff before returning an attachment. Legacy bucket files retain their signed URL response.
 - Staff POST JSON with enrollmentId to /api/documents/sign to issue a one-use token. Keep it in a URL fragment. POST multipart with token to fetch only the agreement, then submit token, consent=yes and signature as PNG. Invalidated, expired and used links return 410. No external messages are sent.
+
+## Rush scheduling
+
+- Availability slots include womanInstructor. Book or move with preference set to any, specific or woman. A specific choice uses the selected instructorId. A move without a preference retains the existing restriction. The database rechecks the selected slot and returns 409 on a conflict.
+- POST /api/waitlist requires an Idempotency-Key and the learner's enrollmentId, startsAt with UTC offset, optional preference and instructorId for specific. Send remove=true to stop watching. Up to ten future watches per learner are supported. GET /api/schedule includes watches. GET /api/dashboard shows openings while a qualifying slot and credit are available.
+- POST /api/operations/extraPrice accepts pricePaise from 1 to 20000000 and taxBps from 0 to 10000. Only admins can set the rate. Existing invoices retain their items.
+- A sick or absence report blocks the instructor immediately. Planned leave requires approval. A school cancellation with no valid replacement releases the reserved credit even inside three hours.

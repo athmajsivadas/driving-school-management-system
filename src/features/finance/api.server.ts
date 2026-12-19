@@ -9,11 +9,12 @@ const text=z.string().trim().min(1).max(1000)
 const instant=z.iso.datetime({offset:true})
 export const schemas={
   resources:z.strictObject({date,vehicleType:category}),
+  extraPrice:z.strictObject({pricePaise:positive.max(20000000),taxBps:z.number().int().min(0).max(10000)}),
   extras:z.strictObject({enrollmentId:uuid,confirmed:z.literal(true),amountPaise:positive}),
   payments:z.strictObject({amountPaise:positive,method:z.enum(['cash','upi','card'])}),
   breakdowns:z.strictObject({details:text,location:text.optional(),severity:z.enum(['minor','major','critical']).optional(),
     photoPath:z.string().regex(/^breakdowns\/[a-f0-9-]+\/[a-f0-9-]+\.(jpg|png|webp)$/).optional()}),
-  instructors:z.strictObject({id:uuid.optional(),name:text,phone,active:z.boolean(),
+  instructors:z.strictObject({id:uuid.optional(),name:text,phone,active:z.boolean(),womanInstructor:z.boolean().optional(),
     qualifications:z.array(category).min(1).max(2),preferences:z.string().max(500),hourlyRatePaise:z.number().int().min(0).max(2147483647).optional(),experienceYears:z.number().int().min(0).max(80)}),
   vehicles:z.strictObject({id:uuid.optional(),registration:text,model:text,vehicleType:category,dualControl:z.boolean(),
     odometer:z.number().int().nonnegative().max(2147483647),insurance:text,insuranceExpiresOn:date,documentExpiresOn:date,serviceDueOn:date,

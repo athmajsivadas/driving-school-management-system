@@ -2,7 +2,7 @@
 import {useState} from 'react'
 import {Input,Submit,panel,str,field,button,type Send} from './Controls'
 import {money,totals,paise,validatePayment,type Invoice} from './ledger'
-export function Billing({invoices,send,enrollments,offers}:{offers:{id:string;label:string;amountPaise:number}[];invoices:Invoice[];send:Send;enrollments:{id:string;label:string}[]}){
+export function Billing({invoices,send,enrollments,offers,role,extraPrice}:{role:string;extraPrice:{price:number;tax:number}|null;offers:{id:string;label:string;amountPaise:number}[];invoices:Invoice[];send:Send;enrollments:{id:string;label:string}[]}){
  const [filter,set]=useState('All'),[selected,choose]=useState('')
  const list=invoices.filter(i=>{
  const t=totals(i)
@@ -13,6 +13,12 @@ export function Billing({invoices,send,enrollments,offers}:{offers:{id:string;la
  return <section className="space-y-4 bg-slate-50 p-4 text-slate-900">
  <div className="space-y-3 print:hidden">
  <h1 className="text-2xl font-semibold">Billing</h1>
+ {role==="admin" && <details className={panel}><summary className="cursor-pointer">Extra lesson pricing {extraPrice&&" · "+money(extraPrice.price)+" + "+extraPrice.tax/100+"% tax"}</summary>
+ <p>Applies to new quotes only. Use the approved school rate.</p>
+ <Submit label="Save extra lesson price" confirm="Apply this price to new extra lesson quotes?" run={(f,k)=>send("extraPrice",{pricePaise:paise(str(f,"amount")),taxBps:Number(str(f,"tax"))},k)}>
+ <Input name="amount" label="Base price (₹)" value={extraPrice?extraPrice.price/100:undefined}/>
+ <Input type="number" name="tax" label="Tax in basis points (100 = 1%)" value={extraPrice?.tax}/>
+ </Submit></details>}
  {enrollments.length>0&&<Submit label="Generate invoice" run={(f,k)=>send('invoices',{enrollmentId:str(f,'enrollmentId')},k)}>
  <label>Enrollment<select className={field} name="enrollmentId">{enrollments.map(e=><option key={e.id} value={e.id}>{e.label}</option>)}</select></label></Submit>}
  {offers.length>0&&<Submit label="Invoice extra lesson" confirm="Has the learner agreed to the displayed total? One credit will be added after full payment." run={(f,k)=>{

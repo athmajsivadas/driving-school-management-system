@@ -165,7 +165,7 @@ test("operations share planner records, payment locks, role checks and incident 
         instructorId: slot.instructorId,
         startsAt: new Date(slot.startsAt).toISOString(),
         endsAt: new Date(slot.endsAt).toISOString(),
-        kind: "sick",
+        kind: "leave",
       });
       assert.equal((await db.query("select * from leaves")).rows.length, 0);
       await write("decision", { leaveId: id, status: "approved" });

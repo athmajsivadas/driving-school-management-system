@@ -1,7 +1,7 @@
 export type Category = 'car' | 'scooter'
 export type Instructor = {
   id: string; name: string; phone: string; active: boolean; qualifications: Category[]
-  preferences: string; experienceYears: number; hourlyRatePaise: number
+  womanInstructor?: boolean; preferences: string; experienceYears: number; hourlyRatePaise: number
 }
 export type Vehicle = {
   id: string; registration: string; model: string; vehicleType: Category; dualControl: boolean
