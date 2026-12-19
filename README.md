@@ -1,5 +1,7 @@
 # FirstGear Driving School Management System
 
+Start with the [Codex contributor guide](AGENTS.md) and [12-hour team plan](docs/TEAM_TASKS.md).
+
 FirstGear needs a shared timetable for 10 instructors, 12 cars and 6 scooters. The planned application will connect lesson bookings with learner progress, licence appointments, vehicle availability and billing.
 
 **Project status** — Planning. The first milestone is a working lesson booking flow. See the [implementation checklist](ROADMAP.md).

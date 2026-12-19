@@ -1,0 +1,33 @@
+# Proposed Postgres schema
+
+Use UUID primary keys, snake_case columns, explicit foreign keys and created_at timestamps. Names ending in _id reference the corresponding entity. Use timestamptz for instants, date for licence dates, integer paise for INR and integer minutes for teaching time. The lists below identify shared fields, not complete migrations.
+
+## Identity and enrollment
+
+- profiles(id linked to auth.users, role, display_name), students(profile_id nullable until signup, phone, pickup_location), guardian_links(guardian_id, student_id).
+- enquiries(student_id, source, course_id, status, follow_up_at, converted_at). Create a student record at first contact and reuse it at conversion.
+- courses(name, vehicle_type, price_paise, duration_minutes, practical_count, simulator_count, includes_licence). Snapshot agreed terms on enrollments(student_id, course_id, price_paise, duration_minutes, practical_count, status).
+- documents(student_id, kind, storage_path, verified_at). Store private object paths including signed forms.
+
+## Scheduling
+
+- instructors(profile_id, qualifications, hourly_rate_paise), shifts(instructor_id, starts_at, ends_at), leaves(instructor_id, starts_at, ends_at), vehicles(registration, vehicle_type, status, insurance_expires_on, service_due_on).
+- bookings(student_id, enrollment_id nullable for trial, kind, instructor_id, vehicle_id, starts_at, ends_at, status, pickup_location, actual_minutes). Kinds include trial, practical, extra, theory, simulator and rto.
+- resource_reservations(booking_id, resource_type, resource_id, occupied, released_at). Use a half-open tstzrange for occupied including any travel buffer. Reserve learner, instructor, vehicle or simulator as applicable. With btree_gist, exclude overlapping active ranges for the same resource_type and resource_id. Reject empty ranges. Keep old rows for audit.
+- lesson_credits(enrollment_id, booking_id, state, source). One row per entitlement. Lock an available row before reserving it. Enforce at most one reserved or consumed credit per booking. Retain cancellation history on bookings.
+
+## Training and licensing
+
+- assessments(booking_id, skill, rating, notes). Unique per booking and skill. Proposed rating scale 1–5.
+- questions(prompt, choices, correct_choice, topic), test_attempts(student_id, score, total, submitted_at), test_answers(attempt_id, question_id, choice). Keep answer keys server-side.
+- licences(student_id, issued_on, expires_on, stage), rto_tests(licence_id, booking_id, attempt_number, result). Unique attempt number per licence.
+
+## Operations and money
+
+- breakdowns(vehicle_id, reported_by, reported_at, resolved_at, details), maintenance(vehicle_id, serviced_on, notes), fuel_logs(vehicle_id, litres, filled_at), vehicle_usage(booking_id, vehicle_id, actual_driver_id, starts_at, ends_at), traffic_fines(vehicle_id, occurred_at, usage_id, amount_paise).
+- expenses(vehicle_id, category, amount_paise, incurred_on, source_id). Record each service or fuel cost once here, linked to the originating record.
+- invoices(enrollment_id, issued_at), invoice_items(invoice_id, kind, amount_paise, tax_paise), payments(invoice_id, amount_paise, method, received_at, request_key). Amount on a line excludes its tax. Keep government charges distinct.
+- payroll(booking_id unique, instructor_id, actual_minutes, rate_paise, amount_paise). Snapshot the rate at completion.
+- notifications(recipient_id, event_key, due_at, sent_at, message), request_log(actor_id, request_key, payload_hash, response). Enforce uniqueness per recipient and event, and per actor and request key.
+
+Test policies with separate users. Index foreign keys and time-based lookups. Apply the [business rules](BUSINESS_RULES.md) inside the database transaction for each contested write.
