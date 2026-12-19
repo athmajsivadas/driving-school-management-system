@@ -2,6 +2,12 @@
 
 Use UUID primary keys, snake_case columns, explicit foreign keys and created_at timestamps. Names ending in _id reference the corresponding entity. Use timestamptz for instants, date for licence dates, integer paise for INR and integer minutes for teaching time. The lists below identify shared fields, not complete migrations.
 
+## Applied schema and integration order
+
+Migrations 001 through 004 establish the planner and authenticated dashboard. Apply 005_operations, 006_learning, 007_quizzes and 008_reservations together. Keep fictional seeds out of production. The table lists below describe the broader target design.
+
+The current service serializes contested writes with a share row exclusive lock on bookings. A trial has a trial_course_id and instructor, with no enrollment or lesson credit. An RTO appointment has a vehicle and learner, with no instructor or enrollment. The server-only reserve_rto function runs inside school_action. A completed session stores actual_minutes, feedback and a single payroll rate snapshot keyed by booking_id. An absence has zero minutes. Future breakdown substitutions change only vehicle_id and queue notifications in the same transaction.
+
 ## Identity and enrollment
 
 - profiles(id linked to auth.users, role, display_name), students(profile_id nullable until signup, phone, pickup_location), guardian_links(guardian_id, student_id).

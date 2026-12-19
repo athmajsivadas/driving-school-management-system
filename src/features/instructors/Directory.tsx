@@ -25,8 +25,9 @@ export function Directory({data,send,now,reservations,lessons}:Props){
  <Input name="vehicleType" label="Category" options={['car','scooter']} value={v?.vehicleType}/>
  <Input name="status" label="Operational status" options={['available','maintenance','inactive']} value={v?.status}/>
  <label><input type="checkbox" name="dualControl" defaultChecked={v?.dualControl}/> Dual controls</label></Submit>}</>:
- <><Submit label="Save instructor" run={(f,k)=>send('instructors',{id:p?.id,name:str(f,'name'),phone:str(f,'phone'),active:f.has('active'),qualifications:f.getAll('type'),preferences:str(f,'preferences'),experienceYears:Number(f.get('experienceYears'))},k)}>
+ <><Submit label="Save instructor" run={(f,k)=>send('instructors',{id:p?.id,name:str(f,'name'),phone:str(f,'phone'),active:f.has('active'),qualifications:f.getAll('type'),preferences:str(f,'preferences'),hourlyRatePaise:Math.round(Number(f.get('rate'))*100),experienceYears:Number(f.get('experienceYears'))},k)}>
  <Input name="name" label="Full name" value={p?.name}/><Input name="phone" type="tel" label="Phone" value={p?.phone}/>
+ <label>Hourly rate (INR)<input className={field} type="number" name="rate" min="0" step="0.01" required defaultValue={p?.hourlyRatePaise==null?"":p.hourlyRatePaise/100}/></label>
  <Input name="experienceYears" label="Teaching experience (years)" type="number" value={p?.experienceYears}/>
  <Input name="preferences" label="Preferences" optional value={p?.preferences}/>
  {(['car','scooter'] as const).map(t=><label key={t}><input type="checkbox" name="type" value={t} defaultChecked={p?.qualifications.includes(t)}/> Qualified for {t}</label>)}

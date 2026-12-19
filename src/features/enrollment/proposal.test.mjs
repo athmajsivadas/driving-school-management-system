@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const db = new PGlite();
 const sql = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
-const [extra, after] = sql("./proposal.sql").split("-- Second phase");
+const [extra, after] = sql("../../../supabase/migrations/006_learning.sql").split("-- Second phase");
 await db.exec(
   `
 create role anon;create role authenticated;create role service_role bypassrls;
@@ -22,7 +22,7 @@ create table request_log(actor_id uuid,request_key text,payload_hash text,respon
 create function reserve_rto(uuid,uuid,uuid,timestamptz,timestamptz) returns uuid language sql as 'insert into bookings(student_id,vehicle_id,starts_at,ends_at,kind,status) values($2,$3,$4,$5,''rto'',''confirmed'') returning id';
 -- Second phase` +
     after +
-    sql("../examinations/proposal.sql"),
+    sql("../../../supabase/migrations/007_quizzes.sql"),
 );
 const uuid = () => crypto.randomUUID();
 const staff = uuid(),

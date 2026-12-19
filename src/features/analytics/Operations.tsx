@@ -66,8 +66,9 @@ export default function Operations({
           FirstGear
         </strong>
         <a href="/" className="flex items-center gap-2">
-          <CalendarDays size={18} /> Planner
+          <CalendarDays size={18} /> Dashboard
         </a>
+        <a href="/students">Students</a>
         {!demo && <button onClick={logout}>Sign out</button>}
       </header>
       <main>

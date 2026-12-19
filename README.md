@@ -8,9 +8,11 @@ FirstGear needs a shared timetable for 10 instructors, 12 cars and 6 scooters. T
 
 Use Node 24. Run `npm ci` and then `npm run demo`. Open the printed localhost URL. This development-only mode uses an in-memory PGlite database with a fictional admin, three learners and 31 days of shifts. Restarting the process resets all data. Select a learner, date, time and vehicle, then book, move or cancel a lesson.
 
-For a new Supabase project, run migrations 001–004 in order in one transaction. Skip projects already configured. Keep seed.sql local. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in .env.local and leave demo mode off. Run npm run dev. Live routes use HTTPS with the signed-in user token. No database password is required. Provision a Supabase Auth account and a matching profiles row with the same UUID and a school role. Learners need students.profile_id linked. The authenticated firstgear_schedule function checks ownership and serializes writes. Never grant anonymous execution.
+For a new Supabase project, apply migrations 001 through 008 in order in one transaction. On an existing project with 001 through 004, review and apply only 005 through 008. Keep seed.sql local. Verify the private bucket policies in src/features/enrollment/storage.proposal.sql before enabling uploads. Use an approved school.course_tax_bps database setting before enrollment and set instructor hourly rates in Operations.
 
-Run `npm test`, `npm run typecheck` and `npm run build`. The tests use one embedded database. Verify parallel sessions separately before a live deployment.
+Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY and server-only DATABASE_URL for the same project. The server needs a trusted Postgres connection for admissions, operations, trials and attendance. Practical scheduling and dashboards use authenticated Supabase RPCs. Keep FIRSTGEAR_DEMO off and run npm run dev. Only configure SUPABASE_SERVICE_ROLE_KEY on the server when using private uploads. Provision a matching profiles row for each Auth account.
+
+Run npm test, npm run typecheck and npm run build. Tests use disposable PGlite databases and simulated sessions. Concurrent requests to PGlite share one connection.
 
 ## Dashboard access
 
@@ -18,7 +20,9 @@ After sign-in, admin, staff, instructor, learner and guardian accounts open /adm
 
 ## Current scope
 
-Practical lessons only. GET /api/schedule supplies enrollments and upcoming lessons. See [API contracts](docs/API_CONTRACTS.md) for availability, booking, move and cancellation. Moves cancel and replace the original record atomically. Use the returned bookingId. Writes serialize on the bookings table. All writers must use the shared service. Reminder rows are queued for linked learners. Delivery, trials, pickup buffers, RTO reservations, attendance, breakdown recovery and paid extras remain open.
+Use /students to record an enquiry, schedule a trial, enroll, manage licences and record attendance. Admins and assigned instructors can save drafts before a lesson ends and publish attendance afterward. Practical lessons use one reserved credit. An absence uses that credit without creating payroll. /operations manages billing, resources, payroll and reports. A breakdown replaces compatible future lesson vehicles where possible and leaves test vehicles for manual review.
+
+See [API contracts](docs/API_CONTRACTS.md) for scheduling and retries. External reminder delivery, pickup buffers and paid extra lesson purchases remain open.
 
 ## Course catalogue
 

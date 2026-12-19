@@ -1,4 +1,4 @@
--- Review with Athmaj after 001_core and 002_schedule. No client grants.
+-- Server-side operations tables. No client grants.
 alter table instructors add column ops jsonb not null default '{}', add column hourly_rate_paise integer check(hourly_rate_paise>=0);
 alter table vehicles add column ops jsonb not null default '{}';
 create table leave_requests(id uuid primary key default gen_random_uuid(), instructor_id uuid not null references instructors, starts_at timestamptz not null, ends_at timestamptz not null check(ends_at>starts_at),kind text not null,status text not null);

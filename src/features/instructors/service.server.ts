@@ -1,4 +1,4 @@
-import {resources,weekly,type Roster,type Category,type Leave,type Instructor,type Vehicle} from './resources'
+import {resources,weekly,type Roster,type Category,type Leave,type Vehicle} from './resources'
 import {invoiceItems,type Line} from '../finance/ledger'
 import {once,permitted,type Replay} from '../finance/commands'
 import type {Action,Session,schemas} from '../finance/api.server'
@@ -7,7 +7,7 @@ type Input<K extends Action>=z.infer<(typeof schemas)[K]>
 type Log=Input<'fuel'>|Input<'service'>
 // All methods use the same server transaction. Lock affected rows before inspecting them.
 export interface Transaction extends Replay<unknown>{
-  saveInstructor(input:Omit<Instructor,'id'|'hourlyRatePaise'> & {id?:string}):Promise<string>
+  saveInstructor(input:Input<'instructors'>):Promise<string>
   saveVehicle(input:Omit<Vehicle,'id'> & {id?:string}):Promise<string>
   addShifts(rows:Roster['shifts']):Promise<void>
   ownsInstructor(actor:string,instructorId:string):Promise<boolean>

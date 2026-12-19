@@ -1,4 +1,4 @@
--- Apply after migrations 001 and 002 together with examinations/proposal.sql.
+-- Shared admissions, training and licence workflows. Apply with 007 and 008.
 create table licences (
  id uuid primary key default gen_random_uuid(), created_at timestamptz default now(),
  student_id uuid unique not null references students(id), issued_on date, expires_on date, stage text not null
@@ -234,6 +234,7 @@ begin
  update rto_tests t set result=body->>'result',decided_at=now() from bookings b
  where t.id=(body->>'id')::uuid and t.licence_id=l.id and t.result is null and b.id=t.booking_id and b.ends_at<=now() and b.status<>'cancelled';
  if not found then raise exception 'CONFLICT'; end if;
+ update bookings set status='completed' where id=(select booking_id from rto_tests where id=(body->>'id')::uuid);
  update licences set stage=case when body->>'result'='pass' then 'Passed' else 'Further training' end where id=l.id;
  if body->>'result'='pass' then
  update students set has_dl=true where id=sid;

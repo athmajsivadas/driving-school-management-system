@@ -28,7 +28,10 @@ export async function route(req: Request) {
         : await req.json();
     const path = url.pathname.slice(5);
     const requestKey = req.headers.get("Idempotency-Key");
-    if (!demo) {
+    const shared =
+      path.endsWith("/complete") ||
+      (["availability", "bookings"].includes(path) && input?.kind === "trial");
+    if (!demo && !shared) {
       const { client } = await verifiedSession(req);
       const { data, error } = await client.rpc("firstgear_schedule", {
         path,
@@ -66,8 +69,9 @@ export async function route(req: Request) {
         { headers: { "Cache-Control": "private, no-store" } },
       );
     }
+    const actor = demo ? demoId : (await verifiedSession(req)).actor;
     const data = await transaction((q) =>
-      schedule(q, demoId, path, input, requestKey ?? undefined),
+      schedule(q, actor, path, input, requestKey ?? undefined),
     );
     return Response.json(
       { data },

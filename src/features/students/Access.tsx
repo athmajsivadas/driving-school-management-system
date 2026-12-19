@@ -48,6 +48,15 @@ export function Access({
           <Attendance
             bookingId={x.id}
             completed={x.status === "completed"}
+            reportAbsence={
+              Date.parse(x.endsAt) <= Date.now() && x.status === "confirmed"
+                ? async (id) => {
+                    await api("bookings/" + id + "/complete", {
+                      present: false,
+                    });
+                  }
+                : undefined
+            }
             draft={x.draft}
             minutes={
               x.draft?.actualMinutes ??
@@ -71,7 +80,7 @@ export function Access({
         {children}
       </>
     );
-  if (!data.students.length)
+  if (!data.students.length && !assessment)
     return (
       <section className={panel}>
         No learner is linked to this account. Contact the school office.

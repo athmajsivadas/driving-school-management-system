@@ -2,11 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture, demoId, type Query } from "../src/lib/db";
 import { schedule } from "../src/features/bookings/service";
-import {
-  execute,
-  prepareDemo,
-  queries,
-} from "../src/features/finance/database";
+import { execute, queries } from "../src/features/finance/database";
 import { overview } from "../src/features/finance/overview";
 import { operations } from "../src/features/finance/http";
 import { schemas, type Action } from "../src/features/finance/api.server";
@@ -36,13 +32,16 @@ test("operations share planner records, payment locks, role checks and incident 
       execute(q, actor, a, id, schemas[a].parse(b), k),
     ) as Promise<any>;
   try {
-    await run(prepareDemo);
     await db.query(
       "update enrollments set terms=jsonb_build_object('taxBasisPoints',0)",
     );
     const state = await run((q) => overview(q, actor));
     assert.equal(state.role, "admin");
-    const enrollmentId = state.enrollments[0].id;
+    const enrollmentId = (
+      await db.query<{ id: string }>(
+        "select e.id from enrollments e join courses c on e.course_id=c.id where c.vehicle_type='car' limit 1",
+      )
+    ).rows[0].id;
     const date = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
     const options = () =>
       run((q) =>
@@ -96,8 +95,31 @@ test("operations share planner records, payment locks, role checks and incident 
       async () => {
         const incident = () =>
           write("breakdowns", { details: "Flat tyre" }, slot.vehicleId);
+        const learner = crypto.randomUUID();
+        await db.query(
+          "insert into profiles values($1,'Test learner','learner')",
+          [learner],
+        );
+        await db.query(
+          "update students set profile_id=$1 where id=(select student_id from bookings where id=$2)",
+          [learner, bookingId],
+        );
         const r = await incident();
-        assert.equal(r.unresolvedCount, 1);
+        const visible = await run((q) => schedule(q, learner, "schedule", {}));
+        assert.equal(visible.lessons.length, 1);
+        assert.notEqual(visible.lessons[0].registration, slot.vehicle);
+        assert.equal(
+          (
+            await db.query(
+              "select id from notifications where recipient_id=$1 and event_key like 'vehicle:%'",
+              [learner],
+            )
+          ).rows.length,
+          1,
+        );
+        assert.equal(r.reassignedCount, 1);
+        assert.equal(r.unresolvedCount, 0);
+        assert.notEqual(r.lessons[0].replacementId, slot.vehicleId);
         assert.deepEqual(await incident(), r);
         assert.equal(
           (await options()).slots.some(

@@ -12,7 +12,7 @@ export const schemas={
   breakdowns:z.strictObject({details:text,location:text.optional(),severity:z.enum(['minor','major','critical']).optional(),
     photoPath:z.string().regex(/^breakdowns\/[a-f0-9-]+\/[a-f0-9-]+\.(jpg|png|webp)$/).optional()}),
   instructors:z.strictObject({id:uuid.optional(),name:text,phone:z.string().regex(/^\+?[0-9]{10,15}$/),active:z.boolean(),
-    qualifications:z.array(category).min(1).max(2),preferences:z.string().max(500),experienceYears:z.number().int().min(0).max(80)}),
+    qualifications:z.array(category).min(1).max(2),preferences:z.string().max(500),hourlyRatePaise:z.number().int().min(0).max(2147483647).optional(),experienceYears:z.number().int().min(0).max(80)}),
   vehicles:z.strictObject({id:uuid.optional(),registration:text,model:text,vehicleType:category,dualControl:z.boolean(),
     odometer:z.number().int().nonnegative(),insurance:text,insuranceExpiresOn:date,documentExpiresOn:date,serviceDueOn:date,
     serviceDueKm:positive,status:z.enum(['available','maintenance','inactive'])}),

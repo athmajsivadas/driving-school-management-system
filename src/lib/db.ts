@@ -9,9 +9,19 @@ export async function fixture() {
   for (const path of ["migrations/001_core", "migrations/002_schedule", "seed"])
     await db.exec(readFileSync("supabase/" + path + ".sql", "utf8"));
   await db.exec(
-    "create role anon; create role authenticated; create schema auth; create function auth.uid() returns uuid language sql as $$ select current_setting('request.jwt.claim.sub',true)::uuid $$;",
+    "create role service_role; create role anon; create role authenticated; create schema auth; create function auth.uid() returns uuid language sql as $$ select current_setting('request.jwt.claim.sub',true)::uuid $$;",
   );
   await db.exec(readFileSync("supabase/migrations/004_dashboard.sql", "utf8"));
+  for (const file of [
+    "005_operations",
+    "006_learning",
+    "007_quizzes",
+    "008_reservations",
+  ])
+    await db.exec(readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
+  await db.exec(
+    "update instructors set hourly_rate_paise=30000; update vehicles set ops=jsonb_build_object('dualControl',vehicle_type='car')",
+  );
   return db;
 }
 const state = globalThis as typeof globalThis & {

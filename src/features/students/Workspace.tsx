@@ -17,15 +17,36 @@ type Slot = {
   instructor: string;
   vehicle: string;
 };
-function Slots({ id, close }: { id: string; close: (saved: boolean) => void }) {
+type Trial = {
+  studentId: string;
+  courseId: string;
+  resolve: (s: Slot | null) => void;
+};
+function Slots({
+  id,
+  close,
+  trial,
+}: {
+  trial?: Trial;
+  id: string;
+  close: (saved: boolean) => void;
+}) {
   const [date, set] = useState(puneDate(new Date()));
   const { data, state, reload } = useData<{ slots: Slot[] }>(
-    "availability?enrollmentId=" + id + "&date=" + date,
+    "availability?" +
+      (trial
+        ? "kind=trial&studentId=" +
+          trial.studentId +
+          "&courseId=" +
+          trial.courseId
+        : "enrollmentId=" + id) +
+      "&date=" +
+      date,
   );
   const { run, busy, notice } = useAction();
   return (
     <section className={panel}>
-      <h2>Book practical lesson</h2>
+      <h2>{trial ? "Book trial" : "Book practical lesson"}</h2>
       <Field label="Lesson date (IST)">
         <input
           type="date"
@@ -58,6 +79,11 @@ function Slots({ id, close }: { id: string; close: (saved: boolean) => void }) {
                   )
                 )
                   void run(async () => {
+                    if (trial) {
+                      trial.resolve(s);
+                      close(true);
+                      return;
+                    }
                     try {
                       await api("bookings", {
                         enrollmentId: id,
@@ -96,6 +122,7 @@ export function Workspace({
   linked?: boolean;
 }) {
   const [ready, show] = useState(demo),
+    [trial, setTrial] = useState<Trial>(),
     [booking, book] = useState(""),
     [version, refresh] = useState(0);
   useEffect(() => {
@@ -131,16 +158,19 @@ export function Workspace({
         </a>
       ) : (
         <>
-          {booking && (
+          {(booking || trial) && (
             <Slots
+              trial={trial}
               id={booking}
               close={(saved) => {
+                if (!saved) trial?.resolve(null);
+                setTrial(undefined);
                 book("");
                 if (saved) refresh((n) => n + 1);
               }}
             />
           )}
-          <div hidden={!!booking}>
+          <div hidden={!!booking || !!trial}>
             {studentId ? (
               linked ? (
                 <LinkedProgress studentId={studentId} />
@@ -157,11 +187,11 @@ export function Workspace({
                 <Admissions
                   version={version}
                   book={book}
-                  selectTrial={async () => {
-                    throw Error(
-                      "Trial request saved. The planner currently accepts practical lessons only.",
-                    );
-                  }}
+                  selectTrial={(studentId, courseId) =>
+                    new Promise((resolve) =>
+                      setTrial({ studentId, courseId, resolve }),
+                    )
+                  }
                 />
               </Access>
             )}

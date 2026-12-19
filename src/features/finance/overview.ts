@@ -110,7 +110,9 @@ export async function overview(q: Query, actor: Session) {
         b.vehicle_id,
       date: day(b.reported_at),
     })),
-    attempts: [],
+    attempts: await rows<Metrics["attempts"][number]>(
+      "select attempt_number as \"attemptNumber\",to_char(decided_at at time zone 'Asia/Kolkata','YYYY-MM-DD') date,result from rto_tests where result is not null",
+    ),
     usage: [],
   };
   return {
@@ -139,7 +141,12 @@ export async function overview(q: Query, actor: Session) {
         (v) => currentStatus(v, reservations, now) === "available",
       ).length,
       activeInstructors: data.instructors.filter((i) => i.active).length,
-      expiringLicences: null,
+      expiringLicences: (
+        await one(
+          "select count(*)::int n from licences where stage <> 'Passed' and expires_on between $1::date and $1::date+30",
+          today,
+        )
+      ).n,
       fleetAlerts: alerts(data.vehicles, today).length,
     },
   };

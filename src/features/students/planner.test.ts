@@ -1,9 +1,8 @@
 import { billingSummary } from "./billing";
-import { prepareDemo, execute } from "../finance/database";
+import { execute } from "../finance/database";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture, demoId } from "../../lib/db";
-import { extendFixture } from "./backend";
 import { schedule } from "../bookings/service";
 import { puneDate } from "../licence/dates";
 test("enroll and reserve using the same FirstGear database", async () => {
@@ -12,8 +11,6 @@ test("enroll and reserve using the same FirstGear database", async () => {
     await db.transaction(async (tx) => {
       const q = (sql: string, params?: unknown[]) =>
         tx.query<Record<string, any>>(sql, params);
-      await extendFixture(q);
-      await extendFixture(q);
       const action = async (op: string, body: object) =>
         (
           await q("select school_action($1,$2,$3::jsonb,$4) as d", [
@@ -25,7 +22,7 @@ test("enroll and reserve using the same FirstGear database", async () => {
         ).rows[0].d;
       const directory = await action("directory", {});
       const courseId = directory.courses.find(
-        (x: { name: string }) => x.name === "Car Learner",
+        (x: { name: string }) => x.name === "Car + Licence",
       ).id;
       const { studentId, enquiryId } = await action("enquiry", {
         contact: {
@@ -42,7 +39,6 @@ test("enroll and reserve using the same FirstGear database", async () => {
       // An explicit zero is only for this disposable test fixture.
       await q("select set_config('school.course_tax_bps','0',true)");
       const { enrollmentId } = await action("enroll", { courseId, enquiryId });
-      await prepareDemo(q);
       const actor = { id: demoId, role: "admin" };
       assert.equal(
         (await billingSummary(q, demoId, studentId)).invoiceCount,
@@ -71,7 +67,7 @@ test("enroll and reserve using the same FirstGear database", async () => {
       );
       const expected = {
         paidPaise: 500000,
-        outstandingPaise: 250000,
+        outstandingPaise: 550000,
         invoiceCount: 1,
       };
       assert.deepEqual(await billingSummary(q, demoId, studentId), expected);
@@ -122,10 +118,10 @@ test("enroll and reserve using the same FirstGear database", async () => {
       assert.equal(after.enrollments[0].availableCredits, 19);
       assert.equal(after.lessons[0].status, "confirmed");
       assert.deepEqual(after.lessons[0].assessments, []);
-      // Only the isolated fixture simulates the scheduler's completion event.
-      await q("update bookings set status='completed' where id=$1", [
-        bookingId,
-      ]);
+      await q(
+        "update bookings set starts_at=now()-interval '1 hour',ends_at=now()-interval '15 minutes' where id=$1",
+        [bookingId],
+      );
       const assessments = [
         {
           skill: "Hill start",
@@ -133,7 +129,38 @@ test("enroll and reserve using the same FirstGear database", async () => {
           notes: "Repeat on the practice slope",
         },
       ];
-      await action("assess", { bookingId, assessments });
+      const finish = (actor: string, key: string) =>
+        schedule(
+          q,
+          actor,
+          "bookings/" + bookingId + "/complete",
+          { actualMinutes: 40, assessments },
+          key,
+        );
+      await assert.rejects(finish(other, "forbidden"), /cannot manage/);
+      assert.deepEqual(await finish(demoId, "finish"), {
+        status: "completed",
+        teachingMinutes: 40,
+      });
+      await finish(demoId, "finish");
+      await assert.rejects(finish(demoId, "second"), /confirmed/);
+      assert.deepEqual(
+        (
+          await q(
+            "select actual_minutes,rate_paise from payroll where booking_id=$1",
+            [bookingId],
+          )
+        ).rows,
+        [{ actual_minutes: 40, rate_paise: 30000 }],
+      );
+      assert.equal(
+        (
+          await q("select state from lesson_credits where booking_id=$1", [
+            bookingId,
+          ])
+        ).rows[0].state,
+        "consumed",
+      );
       const published = await action("progress", { studentId });
       assert.deepEqual(published.lessons[0].assessments, assessments);
       assert.equal(

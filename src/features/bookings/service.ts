@@ -1,5 +1,6 @@
 import type { Query } from "../../lib/db";
 import { createHash } from "node:crypto";
+import { completion } from "../training/progress";
 import { z } from "zod";
 export class Issue extends Error {
   constructor(
@@ -33,9 +34,19 @@ export async function schedule(
   if (!read) await q("lock table bookings in share row exclusive mode");
   const profile = (await q("select * from profiles where id=$1", [actor]))
     .rows[0];
-  if (!profile || !["admin", "staff", "learner"].includes(profile.role))
+  const finish = /^bookings\/[^/]+\/complete$/.test(path);
+  if (
+    !profile ||
+    !(
+      finish ? ["admin", "instructor"] : ["admin", "staff", "learner"]
+    ).includes(profile.role)
+  )
     throw forbidden();
-  const staff = profile.role !== "learner";
+  const staff = ["admin", "staff"].includes(profile.role);
+  const trial =
+    (path === "availability" || path === "bookings") &&
+    (input as { kind?: string } | null)?.kind === "trial";
+  if (trial && !staff) throw forbidden();
   const enrollments = (
     await q(
       `select e.id,e.student_id,s.name,s.profile_id,c.name course,c.vehicle_type,e.duration_minutes,
@@ -72,6 +83,81 @@ export async function schedule(
     ]);
     return data;
   }
+  if (finish) {
+    const id = z.uuid().parse(path.split("/")[1]);
+    const data = z
+      .union([
+        completion.strict(),
+        z.object({ present: z.literal(false) }).strict(),
+      ])
+      .parse(input);
+    const b = (
+      await q(
+        `select b.*,i.hourly_rate_paise, b.ends_at<=now() ended,
+      extract(epoch from b.ends_at-b.starts_at)/60 duration from bookings b join instructors i on i.id=b.instructor_id
+      where b.id=$1 and ($2 or i.profile_id=$3) for update of b,i`,
+        [id, staff, actor],
+      )
+    ).rows[0];
+    if (!b) throw forbidden();
+    if (
+      b.status !== "confirmed" ||
+      !b.ended ||
+      !["practical", "trial", "extra"].includes(b.kind)
+    )
+      throw new Issue(
+        409,
+        "NOT_ACTIVE",
+        "Only finished, confirmed lessons can be recorded.",
+      );
+    const minutes = "actualMinutes" in data ? data.actualMinutes : 0;
+    if (minutes > b.duration)
+      throw new Issue(422, "INVALID", "Minutes exceed the scheduled duration.");
+    if (minutes && b.hourly_rate_paise == null)
+      throw new Issue(
+        409,
+        "RATE_REQUIRED",
+        "Set the instructor rate before recording attendance.",
+      );
+    if (
+      b.kind === "practical" &&
+      !(
+        await q(
+          "update lesson_credits set state='consumed' where booking_id=$1 and state='reserved' returning id",
+          [id],
+        )
+      ).rows.length
+    )
+      throw new Issue(409, "NO_CREDITS", "Missing reserved lesson credit.");
+    const status = minutes ? "completed" : "absent";
+    await q("update bookings set status=$2,actual_minutes=$3 where id=$1", [
+      id,
+      status,
+      minutes,
+    ]);
+    if ("assessments" in data) {
+      await q(
+        "insert into payroll(booking_id,instructor_id,actual_minutes,rate_paise) values($1,$2,$3,$4)",
+        [id, b.instructor_id, minutes, b.hourly_rate_paise],
+      );
+      for (const m of data.assessments)
+        await q(
+          "insert into assessments(booking_id,skill,rating,notes) values($1,$2,$3,$4)",
+          [id, m.skill, m.rating, m.notes],
+        );
+    }
+    await q("delete from training_drafts where booking_id=$1", [id]);
+    await q(
+      "delete from notifications where event_key=$1 and sent_at is null",
+      ["lesson:" + id],
+    );
+    if (b.kind === "trial" && minutes)
+      await q(
+        "update enquiries set status='Trial Completed' where student_id=$1 and course_id=$2 and trial and status='Trial Scheduled' and converted_at is null",
+        [b.student_id, b.trial_course_id],
+      );
+    return save({ status, teachingMinutes: minutes });
+  }
   if (path === "schedule") {
     const lessons = (
       await q(
@@ -92,13 +178,47 @@ export async function schedule(
     : null;
   if (id && !prior)
     throw new Issue(409, "NOT_ACTIVE", "Lesson is no longer active.");
-  const data = read
-    ? z.object({ date: z.iso.date(), enrollmentId: z.uuid() }).parse(input)
-    : prior
-      ? { enrollmentId: prior.enrollment_id }
-      : create.parse(input);
-  const e = enrollments.find((r) => r.id === data.enrollmentId);
+  const request = trial
+    ? z
+        .object({
+          studentId: z.uuid(),
+          courseId: z.uuid(),
+          date: read ? z.iso.date() : z.undefined().optional(),
+        })
+        .parse(input)
+    : null;
+  const data = request
+    ? { date: request.date, enrollmentId: null }
+    : read
+      ? z.object({ date: z.iso.date(), enrollmentId: z.uuid() }).parse(input)
+      : prior
+        ? { enrollmentId: prior.enrollment_id }
+        : create.parse(input);
+  const e = request
+    ? (
+        await q(
+          `select en.id enquiry_id,s.id student_id,s.profile_id,c.duration_minutes,c.vehicle_type
+    from enquiries en join students s on s.id=en.student_id join courses c on c.id=en.course_id
+    where en.student_id=$1 and en.course_id=$2 and en.trial and en.converted_at is null order by en.created_at desc limit 1`,
+          [request.studentId, request.courseId],
+        )
+      ).rows[0]
+    : enrollments.find((r) => r.id === data.enrollmentId);
   if (!e) throw forbidden();
+  if (
+    request &&
+    (
+      await q(
+        "select id from bookings where kind='trial' and student_id=$1 and trial_course_id=$2 and status='confirmed'",
+        [request.studentId, request.courseId],
+      )
+    ).rows.length
+  )
+    throw new Issue(
+      409,
+      "TRIAL_BOOKED",
+      "A trial is already booked for this course.",
+    );
   const now = Date.now();
   if (prior && +new Date(prior.starts_at) <= now)
     throw new Issue(409, "STARTED", "This lesson has started.");
@@ -152,6 +272,36 @@ export async function schedule(
       "SLOT_CONFLICT",
       "Slot unavailable. Choose another time.",
     );
+  if (request) {
+    const bookingId = (
+      await q(
+        "insert into bookings(student_id,trial_course_id,instructor_id,vehicle_id,starts_at,ends_at,kind) values($1,$2,$3,$4,$5,$6,'trial') returning id",
+        [
+          request.studentId,
+          request.courseId,
+          chosen.instructorId,
+          chosen.vehicleId,
+          chosen.startsAt,
+          chosen.endsAt,
+        ],
+      )
+    ).rows[0].id;
+    if (
+      !(
+        await q(
+          "update enquiries set status='Trial Scheduled' where id=$1 and converted_at is null returning id",
+          [e.enquiry_id],
+        )
+      ).rows.length
+    )
+      throw new Issue(409, "NOT_ACTIVE", "The enquiry was already converted.");
+    return save({
+      bookingId,
+      status: "confirmed",
+      startsAt: chosen.startsAt,
+      endsAt: chosen.endsAt,
+    });
+  }
   const credit = (
     await q(
       "select id from lesson_credits where enrollment_id=$1 and state='available' limit 1 for update",

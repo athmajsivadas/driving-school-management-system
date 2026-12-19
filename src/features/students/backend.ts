@@ -1,49 +1,8 @@
 import { verifiedSession } from "../bookings/http";
-import { prepareDemo } from "../finance/database";
 import { billingSummary } from "./billing";
-import { readFileSync } from "node:fs";
-import { demo, demoId, transaction, type Query } from "../../lib/db";
+import { demo, demoId, transaction } from "../../lib/db";
 import { routes } from "./api.server";
 
-// The planner's in-memory fixture only loads 001/002. Extend that same transaction
-// once per demo DB. Never apply schema changes to a configured production database.
-export async function extendFixture(q: Query) {
-  const schema = (
-    await q(
-      "select to_regclass('public.licences') as existing, to_regclass('public.training_drafts') as drafts,to_regclass('public.course_reviews') as reviews",
-    )
-  ).rows[0];
-  if (schema.reviews) return;
-  let ddl = ["enrollment", "examinations"]
-    .map((name) =>
-      readFileSync("src/features/" + name + "/proposal.sql", "utf8"),
-    )
-    .join("\n")
-    .replaceAll("from public,anon,authenticated", "from public")
-    .replace(/^grant execute .* to service_role;$/gm, "");
-  if (schema.existing) {
-    // Hot-reload the previous demo version without losing in-memory enrollments.
-    ddl =
-      ddl.slice(
-        ddl.indexOf("create table course_reviews"),
-        ddl.indexOf(
-          schema.drafts
-            ? "create table training_drafts"
-            : "create table assessments",
-        ),
-      ) +
-      ddl.slice(
-        ddl.indexOf("create function school_action"),
-        ddl.indexOf("create table questions"),
-      ) +
-      ddl.slice(ddl.indexOf("create function school_exam"));
-    ddl = ddl.replaceAll(
-      "create function school_",
-      "create or replace function school_",
-    );
-  }
-  await q("do $setup$ begin execute $ddl$" + ddl + "$ddl$; end $setup$");
-}
 async function session(request: Request) {
   if (demo) return demoId;
   try {
@@ -64,13 +23,11 @@ export const handle = routes({
   session,
   payments: (actor, studentId) =>
     transaction(async (q) => {
-      if (demo) await prepareDemo(q);
       return billingSummary(q, actor, studentId);
     }),
   async rpc(_name, { actor, op, body, request_key_in }) {
     try {
       const data = await transaction(async (q) => {
-        if (demo) await extendFixture(q);
         if (
           op === "rto" &&
           !(

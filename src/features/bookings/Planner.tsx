@@ -270,21 +270,25 @@ export default function Planner({ token }: { token: string }) {
                   <p>
                     {l.instructor} · {l.registration}
                   </p>
-                  <div className="actions">
-                    <button
-                      disabled={busy}
-                      onClick={() => {
-                        move(l);
-                        select(l.enrollment_id);
-                        window.scrollTo(0, 0);
-                      }}
-                    >
-                      Move
-                    </button>
-                    <button disabled={busy} onClick={() => submit(l)}>
-                      Cancel
-                    </button>
-                  </div>
+                  {!l.enrollment_id ? (
+                    <p>Trial lesson</p>
+                  ) : (
+                    <div className="actions">
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          move(l);
+                          select(l.enrollment_id);
+                          window.scrollTo(0, 0);
+                        }}
+                      >
+                        Move
+                      </button>
+                      <button disabled={busy} onClick={() => submit(l)}>
+                        Cancel
+                      </button>
+                    </div>
+                  )}
                 </article>
               ))}
             </section>

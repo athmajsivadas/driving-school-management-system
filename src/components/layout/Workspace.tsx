@@ -44,7 +44,13 @@ type Dashboard = {
 };
 const format = (s: string, options: Intl.DateTimeFormatOptions) =>
   new Date(s).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...options });
-export default function Workspace({ demo, operations = false }: { demo: boolean; operations?: boolean }) {
+export default function Workspace({
+  demo,
+  operations = false,
+}: {
+  demo: boolean;
+  operations?: boolean;
+}) {
   const [token, setToken] = useState(demo ? "demo" : "");
   const [data, show] = useState<Dashboard>();
   const [msg, tell] = useState("");
@@ -161,7 +167,14 @@ export default function Workspace({ demo, operations = false }: { demo: boolean;
       </div>
     );
   if (operations)
-    return <Operations key={token} token={token} demo={demo} logout={() => void auth?.signOut()} />;
+    return (
+      <Operations
+        key={token}
+        token={token}
+        demo={demo}
+        logout={() => void auth?.signOut()}
+      />
+    );
   if (!data)
     return (
       <main>
@@ -200,6 +213,18 @@ export default function Workspace({ demo, operations = false }: { demo: boolean;
           <button aria-pressed={plan} onClick={() => open(true)}>
             <CalendarDays size={18} />
             Lesson planner
+          </button>
+        )}
+        <button onClick={() => location.assign("/students")}>
+          {role === "instructor"
+            ? "Attendance & progress"
+            : guardian || role === "learner"
+              ? "Learning progress"
+              : "Students & admissions"}
+        </button>
+        {!guardian && role !== "learner" && (
+          <button onClick={() => location.assign("/operations")}>
+            Operations
           </button>
         )}
         <div className="account">

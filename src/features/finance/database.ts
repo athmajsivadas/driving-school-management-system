@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import type { Query } from "../../lib/db";
 import { demo } from "../../lib/db";
 import type { Transaction, Store } from "../instructors/service.server";
@@ -9,20 +8,6 @@ import { validatePayment, type Invoice } from "./ledger";
 import type { Session, Action } from "./api.server";
 import { service } from "../instructors/service.server";
 
-export async function prepareDemo(q: Query) {
-  if ((await q("select to_regclass('public.invoices') as id")).rows[0].id)
-    return;
-  for (const statement of readFileSync(
-    "src/features/finance/proposal.sql",
-    "utf8",
-  ).split(";")) {
-    if (statement.trim()) await q(statement);
-  }
-  await q("update instructors set hourly_rate_paise=30000");
-  await q(
-    "update vehicles set ops=jsonb_build_object('dualControl',vehicle_type='car')",
-  );
-}
 export function queries(q: Query) {
   async function rows<T = Record<string, any>>(
     sql: string,
@@ -122,18 +107,18 @@ export async function execute(
       ]);
     },
     async saveInstructor(input) {
-      const { id, name, ...meta } = input;
+      const { id, name, hourlyRatePaise, ...meta } = input;
       const quals = input.active ? input.qualifications : [];
-      const args = [name, quals, JSON.stringify(meta)];
+      const args = [name, quals, JSON.stringify(meta), hourlyRatePaise ?? null];
       return (
         id
           ? await one(
-              "update instructors set name=$1,qualifications=$2,ops=$3 where id=$4 returning id",
+              "update instructors set name=$1,qualifications=$2,ops=$3,hourly_rate_paise=coalesce($4,hourly_rate_paise) where id=$5 returning id",
               ...args,
               id,
             )
           : await one(
-              "insert into instructors(name,qualifications,ops) values($1,$2,$3) returning id",
+              "insert into instructors(name,qualifications,ops,hourly_rate_paise) values($1,$2,$3,$4) returning id",
               ...args,
             )
       ).id;
@@ -380,13 +365,50 @@ export async function execute(
             ).id;
           },
           // Core move consumes late credits. Keep every affected booking intact for staff instead.
-          async reassign(v) {
-            return (
-              await rows(
-                "select id from bookings where vehicle_id=$1 and status='confirmed' and ends_at>now()",
-                v,
-              )
-            ).map((r) => ({ bookingId: r.id, replacementId: null }));
+          async reassign(v, incident) {
+            const outcomes = [];
+            const affected = await rows(
+              `select b.*,s.profile_id,b.starts_at>now() upcoming from bookings b join students s on s.id=b.student_id where b.vehicle_id=$1 and b.status='confirmed' and b.ends_at>now() order by b.starts_at`,
+              v,
+            );
+            for (const b of affected) {
+              const replacement =
+                b.upcoming && b.kind !== "rto"
+                  ? (
+                      await rows(
+                        `select id,registration from vehicles v where status='available'
+                and vehicle_type=(select vehicle_type from vehicles where id=$1)
+                and not exists(select 1 from bookings where vehicle_id=v.id and status='confirmed' and starts_at<$3 and ends_at>$2)
+                order by registration limit 1`,
+                        v,
+                        b.starts_at,
+                        b.ends_at,
+                      )
+                    )[0]
+                  : null;
+              if (replacement)
+                await q("update bookings set vehicle_id=$2 where id=$1", [
+                  b.id,
+                  replacement.id,
+                ]);
+              if (b.profile_id)
+                await q(
+                  "insert into notifications(recipient_id,event_key,due_at,message) values($1,$2,now(),$3)",
+                  [
+                    b.profile_id,
+                    "vehicle:" + incident + ":" + b.id,
+                    replacement
+                      ? "Your lesson vehicle changed to " +
+                        replacement.registration
+                      : "Vehicle unavailable. Contact the school for a replacement.",
+                  ],
+                );
+              outcomes.push({
+                bookingId: b.id,
+                replacementId: replacement?.id ?? null,
+              });
+            }
+            return outcomes;
           },
           async saveAndQueueStaffAlert(r) {
             await q("update breakdowns set outcome=$2 where id=$1", [

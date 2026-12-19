@@ -196,7 +196,7 @@ export function Attendance({
         </p>
       )}
       {!completed && (
-        <Field label="Attendance">
+        <Field label={reportAbsence ? "Final attendance (absence uses a reserved lesson credit)" : "Attendance"}>
           <select
             value={present ? "Present" : "Absent"}
             onChange={(e) => attend(e.target.value === "Present")}

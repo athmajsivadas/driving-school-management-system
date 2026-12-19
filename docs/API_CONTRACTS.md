@@ -20,6 +20,14 @@ For POST requests send an Idempotency-Key header. Scope it to the authenticated 
 
 For trials, accept studentId and courseId in place of enrollmentId after staff authorization. For RTO appointments, call the shared reservation service within test creation. Breakdown reporting calls the same service for reassignment. Return only records and fields visible to the caller.
 
+## Integrated workflows
+
+Staff and admins request GET /availability with kind=trial, studentId, courseId and date for an open enquiry with a trial request. POST /bookings uses the same identifiers and selected startsAt, instructorId and vehicleId. A trial uses the course duration without a credit.
+
+After the end time, the assigned instructor or admin can submit POST /bookings/{id}/complete with actualMinutes and assessments, or with only present=false for absence. The latter consumes the reserved practical credit without teaching minutes or payroll. Completion returns status and teachingMinutes. The rate comes from the instructor record. Only an admin may set hourlyRatePaise through POST /operations/instructors.
+
+POST /rto-tests requires a previously used practice vehicle and a valid licence interval. The service reserves learner and vehicle together. An unavailable vehicle returns 409. Breakdowns queue a message for linked learners, retain their credit and report unresolved reservations to staff. Tests are never moved automatically.
+
 ## Failure example
 
 Two clients see the same slot. Revalidate on submission. The second request receives HTTP 409 and the UI refreshes availability.
