@@ -51,3 +51,5 @@ Apply 20261219111739_admissions followed by 20261219115028_rush. The migration a
 bookings.instructor_preference records any, specific or woman. Only explicit instructors.ops.womanInstructor flags qualify. Inserting an approved leave runs firstgear_private.cover_leave under the booking lock. It preserves the vehicle and credit on reassignment, releases the credit on a school cancellation and flags lessons already underway for manual review.
 
 Apply 20261219130001_watch_limit.sql after the previous migration. Permit updates to existing watches at capacity without opening an eleventh slot.
+
+Apply 20261219130002_compliance.sql after the previous migration. Require valid vehicle records through the lesson's IST date and mileage below the service threshold.

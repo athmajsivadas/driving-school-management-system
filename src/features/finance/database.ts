@@ -438,7 +438,7 @@ export async function execute(
                 b.upcoming && b.kind !== "rto"
                   ? (
                       await rows(
-                        `select id,registration from vehicles v where status='available'
+                        `select id,registration from vehicles v where status='available' and vehicle_eligible(v.ops,$2::timestamptz)
                 and vehicle_type=(select vehicle_type from vehicles where id=$1)
                 and not exists(select 1 from bookings where vehicle_id=v.id and status='confirmed' and occupied_from<$3 and ends_at>$2)
                 order by registration limit 1`,

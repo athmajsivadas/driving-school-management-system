@@ -32,6 +32,12 @@ export function weekly(instructorId: string, from: string, weekdays: number[], s
       return { instructorId, startsAt:prefix+start+':00+05:30', endsAt:prefix+end+':00+05:30' }
     })
 }
+export function compliant(v:Vehicle,date:string) {
+  return !!v.insurance?.trim() && Number.isInteger(v.odometer) && v.odometer>=0 &&
+    Number.isInteger(v.serviceDueKm) && v.odometer<v.serviceDueKm &&
+    [v.insuranceExpiresOn,v.documentExpiresOn,v.serviceDueOn].every(d=>
+      !!d && d>=date && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d)
+}
 // Provisional supply only. Reservations and travel buffers belong to scheduling.
 export function resources(r: Roster,date: string,type: Category) {
   const hours = operatingDay(date)
@@ -41,7 +47,7 @@ export function resources(r: Roster,date: string,type: Category) {
   const relevant = (s: Shift)=>ids.has(s.instructorId) && overlaps(hours,s)
   return {
     instructors,
-    vehicles:r.vehicles.filter(v=>v.status==='available' && v.vehicleType===type && (type!=='car'||v.dualControl))
+    vehicles:r.vehicles.filter(v=>v.status==='available' && compliant(v,date) && v.vehicleType===type && (type!=='car'||v.dualControl))
       .map(({id,registration,vehicleType,dualControl})=>({id,registration,vehicleType,dualControl})),
     shifts:r.shifts.filter(relevant),
     leaves:r.leaves.filter(l=>l.status==='approved' && relevant(l)).map(({instructorId,startsAt,endsAt})=>({instructorId,startsAt,endsAt}))

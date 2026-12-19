@@ -48,3 +48,28 @@ test("shared resource, retry, rollback, ownership and credit release", async () 
     await db.close();
   }
 });
+
+test("both planners exclude expired, incomplete and due vehicles and recheck on booking",async()=>{
+ const db=await fixture();
+ try {
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[demoId]);
+  const run=(path:string,input:unknown)=>db.transaction(tx=>schedule((s,p)=>tx.query(s,p),demoId,path,input,crypto.randomUUID()));
+  const {enrollments}=await run("schedule",{});
+  const date=new Date(Date.now()+172800000).toISOString().slice(0,10);
+  const input={date,enrollmentId:enrollments[0].id};
+  const options=async()=> (await run("availability",input)).slots;
+  const rpc=async()=> (await db.query<{n:number}>("select jsonb_array_length(firstgear_schedule('availability',$1)->'slots') n",[JSON.stringify(input)])).rows[0].n;
+  await db.query("update vehicles set ops=ops||jsonb_build_object('insuranceExpiresOn',$1::text)",[date]);
+  const slots=await options();
+  assert.ok(slots.length);assert.equal(await rpc(),slots.length);
+  const body=JSON.parse(JSON.stringify({...input,...slots[0]}));
+  await db.exec("create temp table good as select id,ops from vehicles");
+  for(const bad of [{insuranceExpiresOn:"2020-01-01"},{documentExpiresOn:"2020-01-01"},{serviceDueOn:"2020-01-01"},{odometer:10000},{insurance:""},{serviceDueOn:"2099-02-31"},{odometer:null}]){
+    await db.query("update vehicles v set ops=g.ops||$1::jsonb from good g where v.id=g.id",[JSON.stringify(bad)]);
+    assert.equal((await options()).length,0);assert.equal(await rpc(),0);
+  }
+  const attempts=await Promise.allSettled([run("bookings",body),db.query("select firstgear_schedule('bookings',$1,'stale')",[JSON.stringify(body)])]);
+  assert.ok(attempts.every(r=>r.status==="rejected"));
+  assert.equal((await db.query("select * from bookings")).rows.length,0);
+ }finally{await db.close()}
+});

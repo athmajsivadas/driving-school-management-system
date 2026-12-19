@@ -17,6 +17,7 @@ const demoMigrations = [
   "20261219111739_admissions",
   "20261219115028_rush",
   "20261219130001_watch_limit",
+  "20261219130002_compliance",
 ];
 
 export async function fixture() {
@@ -30,7 +31,7 @@ export async function fixture() {
   for (const file of demoMigrations)
     await db.exec(readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
   await db.exec(
-    "update instructors set hourly_rate_paise=30000,ops=jsonb_build_object('womanInstructor',name in ('Priya Nair','Neha Rao','Asha Demo','Tara Demo')); update vehicles set ops=jsonb_build_object('dualControl',vehicle_type='car')",
+    "update instructors set hourly_rate_paise=30000,ops=jsonb_build_object('womanInstructor',name in ('Priya Nair','Neha Rao','Asha Demo','Tara Demo')); update vehicles set ops=jsonb_build_object('dualControl',vehicle_type='car','insurance','Demo policy','insuranceExpiresOn','2099-12-31','documentExpiresOn','2099-12-31','serviceDueOn','2099-12-31','odometer',0,'serviceDueKm',10000)",
   );
   return db;
 }

@@ -1,7 +1,7 @@
 import type { Query } from "../../lib/db";
 import type { Session } from "./api.server";
 import { extraOffers, queries } from "./database";
-import { currentStatus, day } from "../instructors/resources";
+import { compliant, currentStatus, day } from "../instructors/resources";
 import { alerts } from "../maintenance/fleet";
 import type { Metrics } from "../analytics/report";
 import type { Completed } from "../payroll/earnings";
@@ -153,7 +153,7 @@ export async function overview(q: Query, actor: Session) {
       ).n,
       lessonsToday: lessons.filter((l) => day(l.startsAt) === today).length,
       availableVehicles: data.vehicles.filter(
-        (v) => currentStatus(v, reservations, now) === "available",
+        (v) => compliant(v,today) && currentStatus(v, reservations, now) === "available",
       ).length,
       dualControlCars: data.vehicles.filter(
         (v) => v.vehicleType === "car" && v.dualControl,
