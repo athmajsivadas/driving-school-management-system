@@ -239,3 +239,16 @@ test("extra lesson requires a current quote and grants a single credit on settle
     assert.equal(await count(),1);
   } finally { await db.close(); }
 });
+
+test("trial numbering starts at one per learner and excludes cancelled lessons",async()=>{
+ const db=await fixture();
+ try{
+  await db.exec(`insert into bookings(student_id,trial_course_id,vehicle_id,instructor_id,starts_at,ends_at,kind,status)
+   select e.student_id,e.course_id,v.id,i.id,now()-n*interval '2 hours',now()-n*interval '2 hours'+interval '1 hour','trial',
+    case when n=3 then 'cancelled' else 'completed' end
+   from enrollments e cross join (select id from vehicles limit 1) v cross join (select id from instructors limit 1) i cross join generate_series(1,3) n`);
+  const state=await db.transaction(tx=>overview((s,p)=>tx.query(s,p),{id:demoId,role:"admin"}));
+  assert.ok(state.role==="admin");
+  assert.deepEqual(state.lessons.map(l=>l.lessonNumber).sort(),[1,1,1,2,2,2]);
+ }finally{await db.close()}
+});

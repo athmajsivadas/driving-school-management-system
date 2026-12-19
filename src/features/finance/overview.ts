@@ -40,7 +40,7 @@ export async function overview(q: Query, actor: Session) {
     lessonNumber: number;
     feedback: string;
   }>(
-    `select b.id,b.instructor_id "instructorId",b.vehicle_id "vehicleId",v.registration,s.name student,coalesce(s.pickup_location,'Pickup unrecorded') pickup,b.status,b.actual_minutes "actualMinutes",b.starts_at "startsAt",b.ends_at "endsAt",row_number() over(partition by b.enrollment_id order by b.starts_at)::int "lessonNumber",coalesce((select string_agg(a.skill||' '||a.rating||'/5 '||coalesce(a.notes,''), ' · ' order by a.skill)
+    `select b.id,b.instructor_id "instructorId",b.vehicle_id "vehicleId",v.registration,s.name student,coalesce(s.pickup_location,'Pickup unrecorded') pickup,b.status,b.actual_minutes "actualMinutes",b.starts_at "startsAt",b.ends_at "endsAt",row_number() over(partition by b.student_id,b.enrollment_id,b.trial_course_id order by b.starts_at,b.id)::int "lessonNumber",coalesce((select string_agg(a.skill||' '||a.rating||'/5 '||coalesce(a.notes,''), ' · ' order by a.skill)
       from assessments a where a.booking_id=(
         select prior.id from bookings prior where prior.student_id=b.student_id and prior.status='completed'
           and prior.ends_at<=b.starts_at and exists(select 1 from assessments mark where mark.booking_id=prior.id)
