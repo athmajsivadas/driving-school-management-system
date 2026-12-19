@@ -152,3 +152,15 @@ test("dues reminder deduplicates by learner and invoice",async()=>{
  await assert.rejects(run(payload));
  }finally{await db.close()}
 });
+
+import {report,period} from "../src/features/analytics/report";
+test("IST month aggregates exclude government fees and handle empty denominators",()=>{
+ const date="2027-01-01",issuedAt="2026-12-31T18:30:00Z";
+ const m={invoices:[{issuedAt,course:"Car",payments:[{receivedAt:issuedAt,method:"upi",amountPaise:100}],items:[{kind:"course",amountPaise:500,taxPaise:50},{kind:"government",amountPaise:200,taxPaise:0}]}],payrollLines:[{date,amount:10000}],expenses:[{sourceId:"1",category:"fine",vehicleId:"Car",incurredOn:date,amountPaise:200}],drives:[{date,vehicle:"Car"}],usage:[],enquiries:[],enrollments:[],attempts:[],teaching:[],breakdowns:[]};
+ const result=report(m as any,period(date,"Month"),date);
+ assert.equal(result.summary["Payroll (INR)"],100);
+ assert.equal(result.charts["Cost per completed drive (INR)"][0].value,2);
+ assert.equal(result.charts["School charges by category (INR)"].length,1);
+ assert.equal(result.summary["First-attempt passes (%)"],null);
+ assert.throws(()=>report(m as any,"2027-02-01",date));
+});

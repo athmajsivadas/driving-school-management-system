@@ -2,6 +2,7 @@ import {day,operatingDay} from '../instructors/resources'
 import {totals,type Invoice} from '../finance/ledger'
 import {costs,type Expense} from '../maintenance/fleet'
 export type Metrics={
+ payrollLines?:{date:string;amount:number}[];drives?:{vehicle:string;date:string}[]
  invoices:Invoice[];expenses:Expense[]
  enquiries:{id:string;createdAt:string;convertedAt:string|null}[]
  attempts:{attemptNumber:number;date:string;result:'pass'|'fail'|'pending'}[]
@@ -38,6 +39,7 @@ export function report(m:Metrics,from:string,to:string){
  const unique=[...new Map(expenses.map(e=>[e.category+'/'+e.sourceId,e])).values()]
  return {
   summary:{
+   'Payroll (INR)':(m.payrollLines??[]).filter(l=>inside(l.date)).reduce((s,l)=>s+Number(l.amount),0)/100,
    'Collections (₹)':payments.reduce((s,p)=>s+p.amountPaise,0)/100,
    'School charges billed (₹)':billed.reduce((s,i)=>s+totals(i).schoolPaise,0)/100,
    'Outstanding now (₹)':m.invoices.reduce((s,i)=>s+totals(i).outstandingPaise,0)/100,
@@ -48,6 +50,9 @@ export function report(m:Metrics,from:string,to:string){
    'Fleet utilization (%)':rate(usage.reduce((n,u)=>n+u.usedMinutes,0),usage.reduce((n,u)=>n+u.availableMinutes,0))
   },
   charts:{
+   'School charges by category (INR)':group(billed.flatMap(i=>i.items.filter(l=>l.kind!=='government').map(l=>[l.kind,l.amountPaise/100] as [string,number]))),
+   'Running costs by category (INR)':group(unique.map(e=>[e.category,e.amountPaise/100])),
+   'Cost per completed drive (INR)':group((m.drives??[]).filter(d=>inside(d.date)).map(d=>[d.vehicle,1])).map(d=>({name:d.name,value:(vehicleCosts[d.name]??0)/100/d.value})),
    'Billed by date (₹)':group(billed.map(i=>[day(i.issuedAt),totals(i).schoolPaise/100])),
    'School charges by course (₹)':group(billed.map(i=>[i.course,totals(i).schoolPaise/100])),
    'Collections by method (₹)':group(payments.map(p=>[p.method,p.amountPaise/100])),
