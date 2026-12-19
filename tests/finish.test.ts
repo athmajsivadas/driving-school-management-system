@@ -27,5 +27,12 @@ test("closed courses require a failed RTO test before an extra quote",async()=>{
  b as (insert into bookings(student_id,vehicle_id,starts_at,ends_at,kind,status) select l.student_id,v.id,now()-interval '1 hour',now(),'rto','completed' from l cross join vehicles v limit 1 returning id)
  insert into rto_tests(licence_id,booking_id,attempt_number,result,decided_at) select l.id,b.id,1,'fail',now() from l,b`);
  assert.equal((await offers()).length,1);
+ const studentId=(await db.query<{student_id:string}>("select student_id from licences")).rows[0].student_id;
+ await db.exec("update licences set issued_on='2024-01-01'");
+ const renew=(issuedOn:string)=>db.query("select school_action($1,'licence',$2,$3)",[demoId,JSON.stringify({studentId,stage:"Issued",issuedOn,expiresOn:"2027-07-01"}),crypto.randomUUID()]);
+ await assert.rejects(renew("2024-01-01"),/CONFLICT/);
+ await renew("2027-01-01");
+ assert.equal((await db.query("select 1 from licences where archived_at is null")).rows.length,1);
+ assert.equal((await db.query("select 1 from rto_tests t join licences l on l.id=t.licence_id where l.archived_at is not null")).rows.length,1);
  }finally{await db.close()}
 });
