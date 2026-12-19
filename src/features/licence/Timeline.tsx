@@ -1,5 +1,6 @@
 "use client";
 import { api, local, type Profile } from "../students/client";
+import {application} from "./application";
 import { timeline } from "./dates";
 import { Field, grid, primary, button, panel, useAction } from "../students/ui";
 // Show the learner's current stage and the actions available after the latest test attempt.
@@ -39,6 +40,13 @@ export function Timeline({
         Licence · {l?.stage ?? "Documents"}
       </h2>
       {notice}
+      <details><summary>Application checklist</summary>
+      <article id="application-sheet">
+      <h3>Driving licence application helper - not an official government form</h3>
+      {application(p).map((line,i)=><p key={i}>{line}</p>)}
+      </article>
+      <style>{`@media print {body:has(#application-sheet[data-print]) * {visibility:hidden} #application-sheet[data-print],#application-sheet[data-print] *{visibility:visible!important} #application-sheet[data-print]{position:absolute;inset:0;background:white}}`}</style>
+      <button className={button} onClick={()=>{const el=document.getElementById("application-sheet")!;el.dataset.print="yes";try{window.print()}finally{delete el.dataset.print}}}>Print helper</button></details>
       <ol className="grid gap-2 sm:grid-cols-5">
         {["Documents", "Applied", "Issued", "Scheduled", "Passed"].map(
           (step, i) => {

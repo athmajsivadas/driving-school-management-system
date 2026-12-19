@@ -56,3 +56,10 @@ test("movement attribution uses non-overlapping intervals and rejects learners",
  assert.equal((await run({action:"read"}) as any).fines.length,0);
  }finally{await db.close()}
 });
+
+import {application} from "../src/features/licence/application";
+test("application distinguishes absent evidence from verified records",()=>{
+ const lines=application({student:{name:"Demo"},documents:[{kind:"ID proof",verifiedAt:"2026-01-01"}]} as any);
+ assert.ok(lines.includes("ID proof - verified"));
+ assert.ok(lines.includes("Photograph - missing"));
+});
