@@ -62,6 +62,19 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  requireAccess(office);
  return one("select media,encode(content,'base64') content from firstgear_private.papers where id=$1",uuid.parse(body.paper));
  }
+ if(action==="movement"){
+ requireAccess(office);
+ return one(`insert into vehicle_usage(vehicle_id,actual_driver_id,starts_at,ends_at,purpose)
+ select $1,id,$3,$4,$5 from profiles where id=$2 and role in ('staff','admin','instructor')
+ and $4::timestamptz<=now() and not exists(select from vehicle_usage where vehicle_id=$1 and ends_at>$3 and starts_at<$4) returning id`,uuid.parse(body.vehicle),uuid.parse(body.driver),instant.parse(body.start),instant.parse(body.end),label.parse(body.purpose));
+ }
+ if(action==="assignFine"){
+ requireAccess(office);
+ return one(`update fleet_events f set details=details||jsonb_build_object('usageId',u.id,'bearer',$3::text,'assignedBy',$4::uuid)
+ from vehicle_usage u where f.id=$1 and f.category='fine' and u.id=$2 and u.vehicle_id=f.vehicle_id
+ and (f.details->>'occurredAt')::timestamptz>=u.starts_at and (f.details->>'occurredAt')::timestamptz<u.ends_at
+ and not(f.details?'bearer') returning f.id`,uuid.parse(body.fine),uuid.parse(body.interval),z.enum(["school","driver"]).parse(body.bearer),actor);
+ }
  // actions
  requireAccess(action==="read");
  const view:Record<string,unknown>={};
@@ -75,6 +88,13 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  if(office){
  view.vehicles=await rows("select id,registration label from vehicles");
  view.papers=await rows("select p.id,v.registration||' / '||p.kind||' / '||p.expires||case when verified_by is null then ' pending' else ' verified' end label from firstgear_private.papers p join vehicles v on v.id=p.vehicle where not archived");
+ }
+ if(office){
+ view.drivers=await rows("select id,display_name label from profiles where role in ('admin','instructor','staff')");
+ view.intervals=await rows(`select u.id,v.registration||' / '||p.display_name||' / '||(u.starts_at at time zone 'Asia/Kolkata')||' to '||(u.ends_at at time zone 'Asia/Kolkata') label from vehicle_usage u join profiles p on p.id=u.actual_driver_id join vehicles v on v.id=u.vehicle_id order by u.starts_at desc`);
+ const history=await rows(`select f.id,v.registration||' / '||(details->>'occurredAt')||' / '||coalesce(p.display_name||' '||(u.starts_at at time zone 'Asia/Kolkata')||' to '||(u.ends_at at time zone 'Asia/Kolkata'),'Unknown')||' / '||coalesce(details->>'bearer','Unresolved') label,details->>'bearer' bearer from fleet_events f join vehicles v on f.vehicle_id=v.id left join vehicle_usage u on u.id::text=f.details->>'usageId' left join profiles p on p.id=u.actual_driver_id where category='fine' order by incurred_on desc`);
+ view.fines=history.filter(f=>!f.bearer);
+ view.history=history;
  }
  // views
  return view;

@@ -38,6 +38,21 @@ test("private vehicle papers require verification and restrict vehicle eligibili
  const {id}=await run(input);
  await assert.rejects(run({action:"download",paper:id},other));
  await run({action:"verify",paper:id});
- assert.equal((await db.query("select ops->>'paperLimit' d from vehicles where id=$1",[vehicle])).rows[0].d,input.expires);
+ assert.equal((await db.query<{d:string}>("select ops->>'paperLimit' d from vehicles where id=$1",[vehicle])).rows[0].d,input.expires);
+ }finally{await db.close()}
+});
+
+test("movement attribution uses non-overlapping intervals and rejects learners",async()=>{
+ const {run,db,other}=await setup();
+ try{
+ const vehicle=(await run({action:"read"}) as any).vehicles[0].id;
+ const payload={action:"movement",vehicle,driver:demoId,start:"2025-01-01T08:00",end:"2025-01-01T09:00",purpose:"pickup"};
+ await assert.rejects(run(payload,other));
+ const interval=(await run(payload)).id;
+ await assert.rejects(run(payload));
+ await db.query("insert into fleet_events(vehicle_id,category,incurred_on,amount_paise,details) values($1,'fine','2025-01-01',100,$2)",[vehicle,JSON.stringify({occurredAt:"2025-01-01T08:15:00+05:30"})]);
+ const fine=(await run({action:"read"}) as any).fines[0].id;
+ await run({action:"assignFine",interval,fine,bearer:"school"});
+ assert.equal((await run({action:"read"}) as any).fines.length,0);
  }finally{await db.close()}
 });

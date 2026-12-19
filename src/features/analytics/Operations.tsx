@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Gauge, CalendarDays } from "lucide-react";
 import type { overview } from "../finance/overview";
 import { sender } from "../finance/client";
-import { Desk } from "../finance/Desk";
+import { Desk } from "../finance/RecordsPanel";
 import { Billing } from "../finance/Billing";
 import { Directory, VehicleDesk } from "../instructors/Directory";
 import { Fleet } from "../maintenance/FleetPanel";

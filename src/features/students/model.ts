@@ -11,7 +11,7 @@ export const student = z.object({
   guardianPhone: z.union([z.literal(""), phone]).default(""),
   email: z.union([z.literal(""), z.string().email()]),
   address: note,
-  pickupMinutes: z.union([z.literal(""),z.coerce.number().int().min(0).max(120)]).nullish(),
+  pickupMinutes: z.union([z.string().regex(/^(?:[0-9]{1,2}|1[01][0-9]|120)?$/),z.number().int().min(0).max(120)]).nullish(),
   pickupLocation: note,
   emergencyContact: z.union([z.literal(""), phone]),
   hasLL: z.boolean(),

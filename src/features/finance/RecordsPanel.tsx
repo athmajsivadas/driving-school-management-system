@@ -44,6 +44,10 @@ export function Desk({token,role}:{token:string;role:string}){
  {form("Upload private file (PDF, JPEG or PNG, 4 MiB)","paper",{vehicle:"@vehicles",kind:"RC|Insurance|Fitness|Pollution",expires:"date",file:"file"})}
  {form("Download for review","download",{paper:"@papers"})}
  {form("Verify pending document","verify",{paper:"@papers"})}</>}
+{office&&<><h2>Fleet history and fines (IST)</h2>
+ {data.history?.map(f=><p key={f.id}>{f.label}</p>)}
+ {form("Log movement","movement",{vehicle:"@vehicles",driver:"@drivers",purpose:"maintenance|pickup|staff",start:"datetime-local",end:"datetime-local"})}
+ {form("Resolve outstanding fine","assignFine",{fine:"@fines",interval:"@intervals",bearer:"school|driver"})}</>}
 {/* forms */}
  </details>
 }

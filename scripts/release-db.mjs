@@ -38,6 +38,7 @@ const steps = [
   ["20261219200009_pickup", "(select 1 from information_schema.columns where table_name='students' and column_name='pickup_minutes')"],
   ["20261219200010_classes", "to_regclass('firstgear_private.rooms')"],
   ["20261219200011_papers", "to_regclass('firstgear_private.papers')"],
+  ["20261219200012_movements", "(select 1 from information_schema.columns where table_name='vehicle_usage' and column_name='purpose')"],
 ];
 
 const preflight = `
