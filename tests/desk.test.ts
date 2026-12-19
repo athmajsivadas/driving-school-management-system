@@ -26,6 +26,14 @@ test("office allocates a room once, unrelated learners cannot access the desk",a
  await run({action:"attend",session:id,minutes:25});
  await assert.rejects(run({action:"attend",session:id,minutes:25}));
  assert.equal((await db.query("select actual_minutes from payroll")).rows.length,1);
+ const line=(await run({action:"read"}) as any).payroll[0];
+ assert.equal(Number(line.pay),12500);
+ const settle={action:"settle",teacher:line.teacher,month:line.month};
+ await db.query("update profiles set role='instructor' where id=$1",[other]);
+ assert.equal((await run({action:"read"},other) as any).payroll.length,0);
+ await assert.rejects(run(settle,other));
+ await run(settle);
+ await assert.rejects(run(settle));
  }finally{await db.close()}
 });
 

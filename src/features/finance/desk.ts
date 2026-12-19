@@ -122,6 +122,10 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  select distinct profile_id,'dues:'||id||':'||(now() at time zone 'Asia/Kolkata')::date,now(),'Please review your outstanding invoice '||number
  from firstgear_private.dues where id=$1 and profile_id is not null and age>=0 on conflict do nothing returning id`,uuid.parse(body.invoice));
  }
+ if(action==="settle"){
+ requireAccess(owner);
+ return one(`update payroll p set paid_at=now() from bookings b where b.id=p.booking_id and p.instructor_id=$1 and b.status='completed' and paid_at is null and to_char(b.starts_at at time zone 'Asia/Kolkata','YYYY-MM')=$2 returning p.booking_id`,uuid.parse(body.teacher),z.string().regex(/^\d{4}-\d{2}$/).parse(body.month));
+ }
  // actions
  requireAccess(action==="read");
  const view:Record<string,unknown>={};
@@ -153,6 +157,10 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  if(office)view.dues=await rows(`select id,name||' / '||number||' / INR '||round(amount/100.0,2)||' due '||due label,
  case when age<0 then 'Future' when age<=7 then '0-7' when age<=30 then '8-30' else '31+' end bucket,due::text,amount::int
  from firstgear_private.dues order by due`);
+ if(role==="instructor")view.teachers=await rows("select id,name label from instructors where profile_id=$1",actor);
+ if(owner||role==="instructor")view.payroll=await rows(`select b.id,i.id teacher,to_char(b.starts_at at time zone 'Asia/Kolkata','YYYY-MM') month,
+ (b.starts_at at time zone 'Asia/Kolkata')||' / '||p.actual_minutes||' min at INR '||round(p.rate_paise/100.0,2)||'/hr / '||case when paid_at is null then 'pending' else 'settled' end label,
+ (p.actual_minutes::bigint*p.rate_paise+30)/60 pay from payroll p join bookings b on p.booking_id=b.id join instructors i on p.instructor_id=i.id where b.status='completed' and ($1 or i.profile_id=$2) order by b.starts_at`,owner,actor);
  // views
  return view;
 }

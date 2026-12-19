@@ -38,6 +38,11 @@ export function Desk({token,role}:{token:string;role:string}){
  }
  const [bucket,filter]=useState("All"),[search,find]=useState("");
  const dues=(data.dues??[]).filter(d=>(bucket==="All"||bucket===d.bucket)&&d.label.toLowerCase().includes(search.toLowerCase()));
+ const [month,pickMonth]=useState(new Date(Date.now()+19800000).toISOString().slice(0,7)),[teacher,pickTeacher]=useState("");
+ const teachers=data.teachers??[];
+ const chosen=teacher||teachers[0]?.id;
+ const lines=(data.payroll??[]).filter(p=>p.month===month&&p.teacher===chosen);
+ const total=lines.reduce((sum,p)=>sum+Number(p.pay),0);
  const office=role!=="instructor",owner=role==="admin";
  return <details className="rounded-xl bg-white text-slate-900 p-4 my-3" onToggle={e=>{if(e.currentTarget.open)void run({action:"read"})}}>
  <summary className="cursor-pointer font-bold">Classes and records</summary>
@@ -72,6 +77,16 @@ export function Desk({token,role}:{token:string;role:string}){
  <label> Search <input value={search} onChange={e=>find(e.target.value)}/></label>
  <button onClick={()=>download("dues",[["Invoice and learner","Due","Paise","Age"],...dues.map(d=>[d.label,d.due!,String(d.amount),d.bucket!])])}>Export dues CSV</button>
  {dues.map(d=><p key={d.id+d.due}>{d.label} ({d.bucket}) {d.bucket!=="Future"&&<button disabled={busy} onClick={()=>void run({action:"remind",invoice:d.id})}>Queue reminder</button>}</p>)}</>}
+{(owner||!office)&&<section id="statement">
+ <h2>Instructor pay / {month} / {teachers.find(t=>t.id===chosen)?.label}</h2>
+ <div className="print:hidden"><label>Month <input type="month" value={month} onChange={e=>pickMonth(e.target.value)}/></label>
+ <label>Instructor <select value={chosen??""} onChange={e=>pickTeacher(e.target.value)}>{teachers.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+ <button onClick={()=>download("pay-"+month,[["Instructor","Lesson","Paise"],...lines.map(l=>[teachers.find(t=>t.id===chosen)!.label,l.label,String(l.pay)])])}>CSV</button>
+ <button onClick={()=>{document.body.dataset.statement="yes";try{window.print()}finally{delete document.body.dataset.statement}}}>Print / PDF</button>
+ {owner&&<button disabled={!lines.length||busy} onClick={()=>{if(confirm("Mark all unpaid lessons in this statement settled?"))void run({action:"settle",month,teacher:chosen})}}>Settle month</button>}</div>
+ <style>{`@media print {body[data-statement] *{visibility:hidden} #statement,#statement *{visibility:visible!important} #statement{position:absolute;inset:0;background:white}}`}</style>
+ {lines.map(l=><p key={l.id}>{l.label} / INR {(Number(l.pay)/100).toFixed(2)}</p>)}<strong>INR {(total/100).toFixed(2)}</strong>
+ </section>}
 {/* forms */}
  </details>
 }
