@@ -37,6 +37,10 @@ test("operations share planner records, payment locks, role checks and incident 
     );
     const state = await run((q) => overview(q, actor));
     assert.equal(state.role, "admin");
+    assert.equal(state.snapshot.activeInstructors, 10);
+    assert.equal(state.snapshot.dualControlCars, 12);
+    assert.equal(state.snapshot.scooters, 6);
+    assert.equal(state.snapshot.availableVehicles, 18);
     const enrollmentId = (
       await db.query<{ id: string }>(
         "select e.id from enrollments e join courses c on e.course_id=c.id where c.vehicle_type='car' limit 1",

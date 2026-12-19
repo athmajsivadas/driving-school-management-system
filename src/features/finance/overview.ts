@@ -153,6 +153,10 @@ export async function overview(q: Query, actor: Session) {
       availableVehicles: data.vehicles.filter(
         (v) => currentStatus(v, reservations, now) === "available",
       ).length,
+      dualControlCars: data.vehicles.filter(
+        (v) => v.vehicleType === "car" && v.dualControl,
+      ).length,
+      scooters: data.vehicles.filter((v) => v.vehicleType === "scooter").length,
       activeInstructors: data.instructors.filter((i) => i.active).length,
       expiringLicences: (
         await one(

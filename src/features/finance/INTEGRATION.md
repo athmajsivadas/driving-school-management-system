@@ -1,6 +1,6 @@
 # FirstGear operations on Athmaj’s planner
 
-Run Node 24 and npm ci, then npm run demo. Open the planner and choose Operations, or visit /operations. The shared development-only PGlite fixture resets on restart. It supplies three instructors, three vehicles and three learners. The larger fictional roster stays separate to avoid duplicating the shared seed. The shared demo fixture initializes the extension tables and sets an illustrative ₹300 hourly rate. Demo invoices use zero tax if no rate is specified.
+Run Node 24 and npm ci, then npm run demo. Open the planner and choose Operations, or visit /operations. The shared development-only PGlite fixture resets on restart. It supplies 10 instructors, 12 dual-control cars, 6 scooters and three learners. The shared demo fixture initializes the extension tables and sets an illustrative ₹300 hourly rate. Demo invoices use zero tax if no rate is specified.
 
 ## Reproduce
 

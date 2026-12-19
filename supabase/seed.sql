@@ -1,6 +1,12 @@
 insert into profiles values('00000000-0000-4000-8000-000000000001','Athmaj','admin');
-insert into instructors(name,qualifications) values ('Priya Nair','{car,scooter}'),('Kabir Shah','{car}'),('Neha Rao','{scooter}');
-insert into vehicles(registration,vehicle_type) values ('Car 01','car'),('Car 02','car'),('Scooter 01','scooter');
+insert into instructors(name,qualifications) values
+ ('Priya Nair','{car,scooter}'),('Kabir Shah','{car}'),('Neha Rao','{scooter}'),
+ ('Asha Demo','{car}'),('Dev Demo','{car}'),('Mira Demo','{car}'),('Nila Demo','{car}'),
+ ('Rohan Demo','{car,scooter}'),('Tara Demo','{car,scooter}'),('Jaya Demo','{scooter}');
+insert into vehicles(registration,vehicle_type)
+select 'Car '||lpad(n::text,2,'0'),'car' from generate_series(1,12) n
+union all
+select 'Scooter '||lpad(n::text,2,'0'),'scooter' from generate_series(1,6) n;
 insert into shifts(instructor_id,starts_at,ends_at)
 select id, (d+time '06:00') at time zone 'Asia/Kolkata',(d+time '20:00') at time zone 'Asia/Kolkata'
 from instructors cross join (select (now() at time zone 'Asia/Kolkata')::date+i d from generate_series(0,30)i) dates;

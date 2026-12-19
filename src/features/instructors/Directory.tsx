@@ -3,8 +3,8 @@ import {useState} from 'react'
 import {Input,Submit,field,panel,str,type Send} from '../finance/Controls'
 import {money} from '../finance/ledger'
 import {currentStatus,type Roster,type Window} from './resources'
-type Props={data:Roster;send:Send;now:string;reservations:Parameters<typeof currentStatus>[1];lessons:(Window & {instructorId:string;student:string;status:string;actualMinutes:number|null})[]}
-export function Directory({data,send,now,reservations,lessons}:Props){
+type Props={data:Roster;snapshot:{dualControlCars:number;scooters:number};send:Send;now:string;reservations:Parameters<typeof currentStatus>[1];lessons:(Window & {instructorId:string;student:string;status:string;actualMinutes:number|null})[]}
+export function Directory({data,snapshot,send,now,reservations,lessons}:Props){
  const [query,search]=useState(''),[fleet,toggle]=useState(false),[id,select]=useState('')
  const p=data.instructors.find(x=>x.id===id),v=data.vehicles.find(x=>x.id===id)
  const rows=fleet?data.vehicles.map(x=>({id:x.id,title:x.registration+' · '+x.model,status:currentStatus(x,reservations,now)})):
@@ -12,6 +12,7 @@ export function Directory({data,send,now,reservations,lessons}:Props){
  const filtered=rows.filter(x=>(x.title+' '+x.status).toLowerCase().includes(query.toLowerCase()))
  const assigned=lessons.filter(l=>l.instructorId===id)
  return <section className="space-y-5 bg-slate-50 p-4 text-slate-900">
+ <p className="font-semibold">{data.instructors.length} instructors · {snapshot.dualControlCars} dual-control cars · {snapshot.scooters} scooters</p>
  <div className="flex flex-wrap gap-4">{['Instructors','Vehicles'].map((t,i)=><button key={t} className="min-h-11 border-b-2 aria-pressed:border-orange-500" aria-pressed={fleet===!!i} onClick={()=>{toggle(!!i);select('');search('')}}>{t}</button>)}</div>
  <div className="grid gap-5 lg:grid-cols-[1fr_2fr]"><aside className={panel}>
  <input className={field} aria-label="Search by name or status" placeholder="Search by name or status" value={query} onChange={e=>search(e.target.value)}/>

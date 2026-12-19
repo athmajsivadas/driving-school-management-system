@@ -3,7 +3,7 @@ import {useState} from 'react'
 import {BarChart,Bar,XAxis,YAxis,Tooltip,ResponsiveContainer} from 'recharts'
 import {panel,button,field} from '../finance/Controls'
 import {report,period,csv,type Metrics} from './report'
-export function Owner({data,today,snapshot}:{data:Metrics;today:string;snapshot:{activeStudents:number;lessonsToday:number;availableVehicles:number;activeInstructors:number;expiringLicences:number|null;fleetAlerts:number}}){
+export function Owner({data,today,snapshot}:{data:Metrics;today:string;snapshot:{activeStudents:number;lessonsToday:number;availableVehicles:number;dualControlCars:number;scooters:number;activeInstructors:number;expiringLicences:number|null;fleetAlerts:number}}){
  const [from,start]=useState(period(today,'Month')),[to,end]=useState(today)
  const result=from&&to&&from<=to?report(data,from,to):null
  const rows=result?Object.entries(result.summary):[]
