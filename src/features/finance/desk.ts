@@ -116,6 +116,12 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  requireAccess(office);
  return {data:(await one("select exists(select from firstgear_private.dues,firstgear_private.business where student_id=$1 and identity_data->>'warn'='yes') warn",uuid.parse(body.student))).warn};
  }
+ if(action==="remind"){
+ requireAccess(office);
+ return one(`insert into notifications(recipient_id,event_key,due_at,message)
+ select distinct profile_id,'dues:'||id||':'||(now() at time zone 'Asia/Kolkata')::date,now(),'Please review your outstanding invoice '||number
+ from firstgear_private.dues where id=$1 and profile_id is not null and age>=0 on conflict do nothing returning id`,uuid.parse(body.invoice));
+ }
  // actions
  requireAccess(action==="read");
  const view:Record<string,unknown>={};
@@ -144,6 +150,9 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  view.notes=await rows("select c.id,coalesce(series_number,'FG-'||invoice_number)||' / '||c.kind||' / INR '||round(c.amount/100.0,2)||' / '||reason label from firstgear_private.corrections c join invoices i on i.id=c.invoice_id");
  }
 
+ if(office)view.dues=await rows(`select id,name||' / '||number||' / INR '||round(amount/100.0,2)||' due '||due label,
+ case when age<0 then 'Future' when age<=7 then '0-7' when age<=30 then '8-30' else '31+' end bucket,due::text,amount::int
+ from firstgear_private.dues order by due`);
  // views
  return view;
 }

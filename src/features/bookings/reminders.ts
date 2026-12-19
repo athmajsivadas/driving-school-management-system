@@ -14,6 +14,7 @@ const due = ` from notifications n left join bookings b on n.event_key='lesson:'
  where n.sent_at is null and n.failed_at is null and n.due_at<=now()
  and (
    (b.status='confirmed' and b.starts_at>now() and s.id is not null)
+   or (n.event_key like 'dues:%' and n.due_at>now()-interval '48 hours' and exists(select from firstgear_private.dues d where d.id::text=split_part(n.event_key,':',2) and d.profile_id=n.recipient_id and age>=0))
    or ((n.event_key like 'll:%' or n.event_key like 'fleet:%') and n.due_at > now()-interval '48 hours')
    or ((n.event_key like 'breakdown:%' or n.event_key like 'vehicle:%') and n.due_at>now()-interval '24 hours')
  )

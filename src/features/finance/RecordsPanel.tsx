@@ -1,6 +1,12 @@
  "use client";
+import {csv} from "../analytics/report";
 import {useState} from "react";
-type Option={id:string;label:string};
+type Option={id:string;label:string;bucket?:string;amount?:number;due?:string;month?:string;teacher?:string;pay?:number};
+function download(name:string,rows:string[][]){
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([csv(rows)],{type:"text/csv;charset=utf-8"}));
+ a.download=name+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
 export function Desk({token,role}:{token:string;role:string}){
  const [data,set]=useState<Record<string,Option[]>>({});
  const [message,say]=useState(""),[busy,wait]=useState(false);
@@ -30,6 +36,8 @@ export function Desk({token,role}:{token:string;role:string}){
  {type.startsWith("@")||type.includes("|")?<select name={name} required className="border p-2"><option value="">Choose</option>{(type.startsWith("@")?data[type.slice(1)]??[]:type.split("|").map(id=>({id,label:id}))).map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select>:<input className="border p-2" name={name} type={type} required={!["phone","email"].includes(name)}/>}</label>)}
  <button disabled={busy} className="rounded bg-slate-900 p-2 text-white">{title}</button></form>
  }
+ const [bucket,filter]=useState("All"),[search,find]=useState("");
+ const dues=(data.dues??[]).filter(d=>(bucket==="All"||bucket===d.bucket)&&d.label.toLowerCase().includes(search.toLowerCase()));
  const office=role!=="instructor",owner=role==="admin";
  return <details className="rounded-xl bg-white text-slate-900 p-4 my-3" onToggle={e=>{if(e.currentTarget.open)void run({action:"read"})}}>
  <summary className="cursor-pointer font-bold">Classes and records</summary>
@@ -59,6 +67,11 @@ export function Desk({token,role}:{token:string;role:string}){
  {form("Post correction","correct",{invoice:"@invoices",kind:"refund|credit|void",amount:"text",method:"cash|upi|card",reason:"text"})}
  {data.notes?.map(n=><p key={n.id}>{n.label}</p>)}</>}
 {office&&form("Schedule two equal instalments (course invoices)","plan",{invoice:"@invoices",first:"date",final:"date"})}
+{office&&<><h2>Outstanding instalments</h2>
+ <label>Age in days <select value={bucket} onChange={e=>filter(e.target.value)}>{["All","Future","0-7","8-30","31+"].map(b=><option key={b}>{b}</option>)}</select></label>
+ <label> Search <input value={search} onChange={e=>find(e.target.value)}/></label>
+ <button onClick={()=>download("dues",[["Invoice and learner","Due","Paise","Age"],...dues.map(d=>[d.label,d.due!,String(d.amount),d.bucket!])])}>Export dues CSV</button>
+ {dues.map(d=><p key={d.id+d.due}>{d.label} ({d.bucket}) {d.bucket!=="Future"&&<button disabled={busy} onClick={()=>void run({action:"remind",invoice:d.id})}>Queue reminder</button>}</p>)}</>}
 {/* forms */}
  </details>
 }

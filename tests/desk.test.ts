@@ -130,3 +130,17 @@ test("instalments allocate odd paise once and warn only authorized staff",async(
  await assert.rejects(run(check,other));
  }finally{await db.close()}
 });
+
+test("dues reminder deduplicates by learner and invoice",async()=>{
+ const {run,db,other}=await setup();
+ try{
+ await run(identity);
+ const course=(await run({action:"read"}) as any).courses[0].id;
+ await db.query("update students set profile_id=$1 where id=(select student_id from enrollments where id=$2)",[other,course]);
+ const invoice=(await run({...bill,course})).id;
+ const payload={action:"remind",invoice};
+ await assert.rejects(run(payload,other));
+ await run(payload);
+ await assert.rejects(run(payload));
+ }finally{await db.close()}
+});
