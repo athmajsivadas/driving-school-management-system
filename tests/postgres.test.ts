@@ -41,3 +41,17 @@ test("reject mismatched projects and unsafe Supabase settings", () => {
   ])
     assert.throws(() => postgresUrl(raw, project), /verify-full/);
 });
+
+import { runTransaction } from "../src/lib/db";
+test("transactions release healthy clients and discard failed rollbacks without masking errors",async()=>{
+ const releases:(Error|boolean|undefined)[]=[];
+ const client={
+  query:async(sql:string)=>{if(sql==="ROLLBACK")throw Error("connection closed");return {rows:[]}},
+  release:(reason?:Error|boolean)=>releases.push(reason),
+ } as unknown as import("pg").PoolClient;
+ assert.equal(await runTransaction(client,async()=>42),42);
+ const original=Error("business error");
+ await assert.rejects(runTransaction(client,async()=>{throw original}),e=>e===original);
+ assert.equal(releases[0],undefined);
+ assert.ok(releases[1] instanceof Error);
+});

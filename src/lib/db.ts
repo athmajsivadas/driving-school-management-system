@@ -62,7 +62,15 @@ export async function transaction<T>(run: (q: Query) => Promise<T>) {
     max: 4,
     connectionTimeoutMillis: 8000,
     idleTimeoutMillis: 15000,
-  })).connect();
+  }).on("error", () => console.error("Idle database connection lost"))).connect();
+  return runTransaction(client,run);
+}
+
+export async function runTransaction<T>(
+  client: Pick<import("pg").PoolClient,"query"|"release">,
+  run: (q:Query)=>Promise<T>,
+) {
+  let discard:Error|undefined;
   try {
     await client.query("BEGIN");
     await client.query("set local statement_timeout = '20s'");
@@ -78,9 +86,10 @@ export async function transaction<T>(run: (q: Query) => Promise<T>) {
     await client.query("COMMIT");
     return result;
   } catch (e) {
-    await client.query("ROLLBACK").catch(() => {});
+    try { await client.query("ROLLBACK"); }
+    catch { discard = new Error("Rollback failed"); }
     throw e;
   } finally {
-    client.release();
+    client.release(discard);
   }
 }
