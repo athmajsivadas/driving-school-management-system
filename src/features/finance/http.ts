@@ -1,3 +1,4 @@
+import {after} from "next/server";
 import { verifiedSession } from "../bookings/http";
 import { deliveryAdapter, dispatchUrgent } from "../bookings/reminders";
 import { Issue } from "../bookings/service";
@@ -38,7 +39,7 @@ export async function operations(req: Request, action: string, id?: string) {
       return response;
     });
     if(action==="breakdowns" && !demo) {
-      await dispatchUrgent(transaction,deliveryAdapter()).catch(()=>console.error("Urgent queue pending retry"));
+      after(()=>dispatchUrgent(transaction,deliveryAdapter()).catch(()=>console.error("Urgent queue pending retry")));
     }
     return result;
   } catch (e) {
