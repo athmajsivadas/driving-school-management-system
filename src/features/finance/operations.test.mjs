@@ -95,3 +95,23 @@ test('IST boundaries, payment versus invoice dates, distinct conversions and emp
  assert.equal(metrics(m,date,date).summary['Enquiry conversion (%)'],50)
  assert.equal(csv([['=1+1']]),'"\'=1+1"')
 })
+const {service}=await import('../instructors/service.server.ts')
+test('unrelated instructor cannot submit leave, own absence notifies scheduling once without disclosing IDs',async()=>{
+ const calls=[],log=new Map()
+ const tx={lockRequest:(a,k)=>log.get(k),save:(a,k,v)=>log.set(k,v),ownsInstructor:(a,i)=>a===i,
+ requestLeave:l=>{calls.push(l.status);return 'case'},availabilityChanged:()=>{calls.push('notify');return {affectedBookingIds:['private']}}}
+ const apply=service({transaction:fn=>fn(tx)},{id,role:'instructor'})
+ const body={...slot,kind:'absence',instructorId:id}
+ await assert.rejects(apply('leaves',null,{...body,instructorId:'other'},'bad'),/FORBIDDEN/)
+ for(let i=0;i<2;i++)assert.deepEqual(await apply('leaves',null,body,'retry'),{id:'case'})
+ assert.deepEqual(calls,['approved','notify'])
+})
+test('server uses enrollment snapshot, rejects unverified usage and notifies on shift changes',async()=>{
+ const tx={lockRequest:()=>null,save:()=>{},enrollment:()=>({...demoEnrollment,taxBasisPoints:0,extras:[]}),
+ issueInvoiceOnce:(id,items)=>items[0].amountPaise,matchingUsage:()=>false,addShifts:rows=>assert.equal(rows.length,2),availabilityChanged:()=>({affectedBookingIds:[]})}
+ const call=service({transaction:fn=>fn(tx),roster:()=>roster},{id,role:'admin'})
+ assert.equal((await call('invoices',null,{enrollmentId:'x',pricePaise:1},'a')).invoiceId,1050000)
+ await assert.rejects(call('fine',null,{usageId:'wrong'},'b'),/INVALID_INPUT/)
+ assert.deepEqual(await call('shifts',null,{instructorId:id,from:date,weekdays:[1,3],start:'13:00',end:'20:00'},'c'),{affectedBookingIds:[]})
+ assert.equal((await call('resources',null,{date,vehicleType:'car'},null)).vehicles.length,12)
+})
