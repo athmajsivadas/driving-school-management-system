@@ -178,3 +178,27 @@ test("interruption rejects excess minutes, pays once and consumes one reserved c
     await db.close();
   }
 });
+
+import {deliverOne} from "../src/features/bookings/reminders";
+import {overview} from "../src/features/finance/overview";
+import type {Query} from "../src/lib/db";
+test("licence reminders stop at IST midnight and missing expiry uses the six-month cap",async()=>{
+  const db=await fixture();
+  const run=<T>(f:(q:Query)=>Promise<T>)=>db.transaction(tx=>f((s,p)=>tx.query(s,p)));
+  try {
+    await db.exec(`insert into licences(student_id,stage,issued_on)
+      select id,'Issued',(now() at time zone 'Asia/Kolkata')::date - 170 from students limit 1;
+      insert into notifications(recipient_id,event_key,due_at,message)
+      select id,'ll:yesterday',date_trunc('day',now(),'Asia/Kolkata')-interval '1 minute','stale' from profiles;
+      insert into notifications(recipient_id,event_key,due_at,message)
+      select id,'ll:today',now(),'today' from profiles`);
+    const v=await run(q=>overview(q,{id:demoId,role:"admin"}));
+    assert.ok(v.role==="admin");
+    assert.equal(v.snapshot.expiringLicences,1);
+    const sent:string[]=[];
+    const send=async(row:{message:string})=>{sent.push(row.message)};
+    assert.equal(await deliverOne(run,send),true);
+    assert.equal(await deliverOne(run,send),false);
+    assert.deepEqual(sent,["today"]);
+  } finally {await db.close()}
+});

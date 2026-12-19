@@ -169,7 +169,7 @@ export async function overview(q: Query, actor: Session, summary=false) {
       activeInstructors: data.instructors.filter((i) => i.active).length,
       expiringLicences: (
         await one(
-          "select count(*)::int n from licences where archived_at is null and stage <> 'Passed' and expires_on between $1::date and $1::date+30",
+          "select count(*)::int n from licences where archived_at is null and stage <> 'Passed' and issued_on is not null and least(expires_on,(issued_on+interval '6 months')::date) between $1::date and $1::date+30",
           today,
         )
       ).n,

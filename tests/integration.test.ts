@@ -129,9 +129,15 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
       studentId,
       stage: "Issued",
       issuedOn: day(-35),
-      expiresOn: day(100),
+      expiresOn: date,
     });
     const { vehicleId, startsAt, endsAt } = slot;
+    await assert.rejects(action("rto", {
+      licenceId, vehicleId,
+      startsAt: new Date(Date.parse(startsAt)+86400000).toISOString(),
+      endsAt: new Date(Date.parse(endsAt)+86400000).toISOString(),
+    }), /INVALID/);
+    // The race below must still permit the exact recorded expiry date.
     const race = await Promise.allSettled([
       action("rto", { licenceId, vehicleId, startsAt, endsAt }),
       book("bookings", { ...slot, enrollmentId }),

@@ -90,7 +90,7 @@ export function Timeline({
           <h3>
             {t.alert === "Expired"
               ? "Learner licence expired"
-              : t.daysRemaining + " days until expiry"}
+              : t.daysRemaining === 0 ? "Expires today" : t.daysRemaining + " days until expiry"}
           </h3>
           <p>
             Test window · {t.eligibleOn} through {t.until}
@@ -244,6 +244,7 @@ export function Timeline({
                 required
                 name={x}
                 min={t.eligibleOn + "T00:00"}
+                max={t.until + "T23:59"}
                 type="datetime-local"
               />
             </Field>
