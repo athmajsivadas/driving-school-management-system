@@ -1,5 +1,5 @@
 import { transaction } from "../src/lib/db";
-import { deliverOne, type Reminder } from "../src/features/bookings/reminders";
+import { deliverOne, inDeliveryWindow, type Reminder } from "../src/features/bookings/reminders";
 
 async function main() {
   const live = process.argv.includes("--send");
@@ -22,12 +22,20 @@ async function main() {
     if (!response.ok) throw Error("Reminder delivery failed");
   }
   if (!live) {
-    console.log(await transaction(q=>deliverOne(q)) ? "Reminder pending" : "Queue clear");
+    console.log(await deliverOne(transaction) ? "Reminder pending" : "Queue clear");
     return;
   }
-  let count = 0;
-  while (count < 100 && await transaction(q=>deliverOne(q,send))) count++;
-  console.log("Reminders accepted", count);
+  if (!url || new URL(url).protocol !== "https:" || !token)
+    throw Error("Missing delivery configuration");
+  let failed = 0, processed = 0;
+  while (processed < 100 && inDeliveryWindow(new Date())) {
+    const result = await deliverOne(transaction,send);
+    if (!result) break;
+    processed++;
+    if (result === "failed") failed++;
+  }
+  console.log("Reminders processed", processed, "failures", failed);
+  if (failed) process.exitCode=1;
 }
 main().catch(() => {
   console.error("Reminder job failed. Check database and webhook configuration.");

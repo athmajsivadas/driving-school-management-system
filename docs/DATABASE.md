@@ -53,3 +53,5 @@ bookings.instructor_preference records any, specific or woman. Only explicit ins
 Apply 20261219130001_watch_limit.sql after the previous migration. Permit updates to existing watches at capacity without opening an eleventh slot.
 
 Apply 20261219130002_compliance.sql after the previous migration. Require valid vehicle records through the lesson's IST date and mileage below the service threshold.
+
+Apply 20261219130003_delivery.sql after the previous migration. Lease due reminders briefly and isolate failed deliveries.

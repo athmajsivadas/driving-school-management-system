@@ -7,20 +7,37 @@ export type Reminder = {
   message: string;
 };
 
-// Run inside a transaction. A failed delivery rolls back its claim.
-export async function deliverOne(q: Query, send?: (row: Reminder) => Promise<void>) {
-  const result = await q(`select n.id, n.recipient_id recipient,
-    b.starts_at "startsAt", n.message
-    from notifications n join bookings b on n.event_key='lesson:'||b.id
-    join students s on s.id=b.student_id and s.profile_id=n.recipient_id
-    where n.sent_at is null and n.due_at<=now()
-      and b.status='confirmed' and b.starts_at>now()
-    order by n.due_at,n.id limit 1 for update of n skip locked`);
-  const reminder = result.rows[0] as Reminder | undefined;
-  if (!reminder) return false;
-  if (send) {
-    await send(reminder);
-    await q("update notifications set sent_at=now() where id=$1",[reminder.id]);
-  }
-  return true;
+type Run = <T>(work: (q: Query) => Promise<T>) => Promise<T>;
+const due = ` from notifications n join bookings b on n.event_key='lesson:'||b.id
+ join students s on s.id=b.student_id and s.profile_id=n.recipient_id
+ where n.sent_at is null and n.failed_at is null and n.due_at<=now()
+ and b.status='confirmed' and b.starts_at>now()`;
+const next = "select n.id"+due+
+ " and (n.retry_at is null or n.retry_at<=now()) order by n.due_at,n.id limit 1";
+
+export function inDeliveryWindow(now: Date) {
+ const hour = new Date(now.getTime()+330*60000).getUTCHours();
+ return hour>=8 && hour<20;
+}
+export async function deliverOne(run: Run, send?: (row: Reminder) => Promise<void>) {
+ if (!send) return run(async q=>(await q(next)).rows.length>0);
+ const claim=await run(async q=>(await q(`update notifications set
+    claim_id=gen_random_uuid(),retry_at=now()+interval '1 minute'
+    where id=(${next} for update of n skip locked) returning id,claim_id`)).rows[0]);
+ if (!claim) return false;
+ const args=[claim.id,claim.claim_id];
+ const row=await run(async q=>(await q(`select n.id,n.recipient_id recipient,
+    b.starts_at "startsAt",n.message ${due} and n.id=$1 and n.claim_id=$2`,args)).rows[0]);
+ if(!row) return true;
+ try {
+   await send(row as Reminder);
+ } catch {
+   await run(q=>q(`update notifications set claim_id=null,attempts=attempts+1,
+     failed_at=case when attempts>=4 then now() end,
+     retry_at=now()+interval '5 minutes' * power(2,least(attempts,4))
+     where id=$1 and claim_id=$2`,args));
+   return "failed" as const;
+ }
+ await run(q=>q("update notifications set sent_at=now(),claim_id=null,retry_at=null where id=$1 and claim_id=$2",args));
+ return true;
 }

@@ -79,3 +79,5 @@ Use 401 for missing authentication, 403 for denied access, 404 for missing recor
 A learner may update an existing watch at the ten-watch limit. A new eleventh future watch is rejected.
 
 New lesson, trial and RTO reservations, waitlist openings, sick cover and breakdown replacement require a policy, insurance and document expiry dates, service date, odometer and service threshold. Dates include the full listed day in Asia/Kolkata. Mileage at or above the threshold blocks allocation. Existing reservations are not bulk cancelled. Review fleet alerts and complete real records before rollout.
+
+The reminder worker uses a one-minute lease and the same notification UUID for each delivery attempt. Resolve the recipient profile at the trusted provider. Dashboard notices are independent of delivery hours.

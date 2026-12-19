@@ -8,6 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts src/features/students/*.test.ts src/features/students/screens.test.mjs src/features/finance/operations.test.mjs src/features/enrollment/proposal.test.mjs",
+    "reminders": "node --env-file-if-exists=.env.local --import tsx scripts/reminders.ts",
     "demo": "node scripts/demo.mjs",
     "db:check": "node --env-file-if-exists=.env.local scripts/release-db.mjs check",
     "db:apply": "node --env-file-if-exists=.env.local scripts/release-db.mjs apply",

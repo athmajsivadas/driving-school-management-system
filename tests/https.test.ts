@@ -1,4 +1,4 @@
-import { deliverOne } from "../src/features/bookings/reminders";
+import { deliverOne, inDeliveryWindow } from "../src/features/bookings/reminders";
 import { fixture, demoId } from "../src/lib/db";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -63,16 +63,35 @@ test("pickup travel blocks adjacent slots and only due active reminders deliver"
     assert.equal(Date.parse(slots[0].startsAt),Date.parse(date+"T06:15:00+05:30"));
     const first=await call("bookings",{enrollmentId,...slots[0]},"reserve");
     assert.equal(Date.parse((await options()).slots[0].startsAt),Date.parse(slots[0].endsAt)+900000);
-    const run=(send:()=>Promise<void>)=>db.transaction(tx=>deliverOne((s,p)=>tx.query(s,p),send));
+    const run=(send:()=>Promise<void>)=>deliverOne(work=>db.transaction(tx=>work((s,p)=>tx.query(s,p))),send);
     let sent=0;
     const send=async()=>{sent++};
     assert.equal(await run(send),false);
     await db.exec("update notifications set due_at=now()");
-    await assert.rejects(run(async()=>{throw Error("offline")}),/offline/);
+    const second=await call("bookings",{enrollmentId,...slots.at(-1)},"reserve2");
+    await db.exec("update notifications set due_at=now() where due_at>now()");
+    const offline=async()=>{throw Error("offline")};
+    assert.equal(await run(offline),"failed");
     assert.equal(await run(send),true);
     assert.equal(await run(send),false);
-    assert.equal(sent,1);
+    for(let i=1;i<5;i++){
+      await db.exec("update notifications set retry_at=now()");
+      assert.equal(await run(offline),"failed");
+    }
+    assert.equal((await db.query("select id from notifications where failed_at is not null")).rows.length,1);
+    await db.exec("update notifications set retry_at=null,failed_at=null,attempts=0");
+    const concurrent=await Promise.all([run(send),run(send)]);
+    assert.equal(concurrent.filter(Boolean).length,1);
+    assert.equal(sent,2);
+    await call("bookings/"+second.bookingId+"/cancel",{},"cancel2");
+    assert.equal(await run(send),false);
     await call("bookings/"+first.bookingId+"/cancel",{},"cancel");
     assert.equal((await db.query("select * from notifications")).rows.length,0);
   } finally { await db.close(); }
+});
+
+test("external delivery hours use IST",()=>{
+ assert.equal(inDeliveryWindow(new Date("2026-12-19T02:29Z")),false);
+ assert.equal(inDeliveryWindow(new Date("2026-12-19T02:30Z")),true);
+ assert.equal(inDeliveryWindow(new Date("2026-12-19T14:30Z")),false);
 });

@@ -24,6 +24,7 @@ const steps = [
   ["20261219115028_rush", "to_regclass('public.lesson_waitlist')"],
   ["20261219130001_watch_limit", "to_regclass('public.waitlist_expiry')"],
   ["20261219130002_compliance", "to_regprocedure('public.vehicle_eligible(jsonb,timestamptz)')"],
+  ["20261219130003_delivery", "to_regclass('public.notifications_pending_due')"],
 ];
 
 const preflight = `
