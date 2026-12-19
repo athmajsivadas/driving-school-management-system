@@ -35,6 +35,7 @@ const cfg = {
     ).rows[0].d;
     await db.query(`insert into instructors(name,qualifications) select 'Teacher '||n,case when n<=3 then array['car','scooter'] when n<=8 then array['car'] else array['scooter'] end from generate_series(1,10)n;
 insert into vehicles(registration,vehicle_type,status) select 'Vehicle '||n,case when n<=12 then 'car' else 'scooter' end,case when n=1 then 'maintenance' else 'available' end from generate_series(1,18)n;
+update vehicles set ops=jsonb_build_object('insurance','Test policy','insuranceExpiresOn','2099-12-31','documentExpiresOn','2099-12-31','serviceDueOn','2099-12-31','odometer',0,'serviceDueKm',5000);
 insert into shifts(instructor_id,starts_at,ends_at) select id,a,a+interval '7 hours' from (select id,'${date}T06:00:00+05:30'::timestamptz+case when split_part(name,' ',2)::int%2=0 then interval '7 hours' else interval '0 hours' end a from instructors) x;
 insert into leaves(instructor_id,starts_at,ends_at) select i.id,starts_at,ends_at from instructors i join shifts s on s.instructor_id=i.id where name='Teacher 1';
 insert into profiles select gen_random_uuid(),n::text,'learner' from generate_series(1,15)n;

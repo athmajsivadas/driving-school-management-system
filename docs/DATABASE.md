@@ -55,3 +55,7 @@ Apply 20261219130001_watch_limit.sql after the previous migration. Permit update
 Apply 20261219130002_compliance.sql after the previous migration. Require valid vehicle records through the lesson's IST date and mileage below the service threshold.
 
 Apply 20261219130003_delivery.sql after the previous migration. Lease due reminders briefly and isolate failed deliveries.
+
+Apply 20261219130004_integrity.sql after the previous migration. Reject invalid scheduling state on writes without rewriting historical rows.
+
+Existing sites should review historical booking, enrollment and vehicle values before validating booking_state_known, booking_kind_known, enrollment_state_known and vehicle_state_known with ALTER TABLE ... VALIDATE CONSTRAINT. New and modified rows are checked immediately. Schedule index creation outside peak hours.
