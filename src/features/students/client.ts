@@ -68,7 +68,11 @@ export type Profile = {
     result: string | null;
   }[];
   notifications: string[];
-  payments: { outstandingPaise: number; paidPaise: number } | null;
+  payments: {
+    invoiceCount?: number;
+    outstandingPaise: number;
+    paidPaise: number;
+  } | null;
 };
 export type Attempt = {
   id: string;

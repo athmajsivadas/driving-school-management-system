@@ -57,7 +57,9 @@ function Details({ studentId, staff, book }: Props) {
   const payments = (
     <article className={panel}>
       <h2 className="text-xl font-semibold">Payments</h2>
-      {p.payments ? (
+      {p.payments?.invoiceCount === 0 ? (
+        <p>No invoices issued yet.</p>
+      ) : p.payments ? (
         <p>
           {rupees(p.payments.outstandingPaise)} outstanding ·{" "}
           {rupees(p.payments.paidPaise)} paid

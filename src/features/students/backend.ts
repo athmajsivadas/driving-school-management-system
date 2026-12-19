@@ -1,3 +1,6 @@
+import { verifiedSession } from "../bookings/http";
+import { prepareDemo } from "../finance/database";
+import { billingSummary } from "./billing";
 import { readFileSync } from "node:fs";
 import { demo, demoId, transaction, type Query } from "../../lib/db";
 import { routes } from "./api.server";
@@ -43,19 +46,11 @@ export async function extendFixture(q: Query) {
 }
 async function session(request: Request) {
   if (demo) return demoId;
-  const token = request.headers.get("authorization");
-  if (!token?.startsWith("Bearer ")) return null;
-  const response = await fetch(
-    process.env.NEXT_PUBLIC_SUPABASE_URL + "/auth/v1/user",
-    {
-      headers: {
-        apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-        Authorization: token,
-      },
-      cache: "no-store",
-    },
-  );
-  return response.ok ? (await response.json()).id : null;
+  try {
+    return (await verifiedSession(request)).actor;
+  } catch {
+    return null;
+  }
 }
 async function files() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -67,6 +62,11 @@ async function files() {
 }
 export const handle = routes({
   session,
+  payments: (actor, studentId) =>
+    transaction(async (q) => {
+      if (demo) await prepareDemo(q);
+      return billingSummary(q, actor, studentId);
+    }),
   async rpc(_name, { actor, op, body, request_key_in }) {
     try {
       const data = await transaction(async (q) => {

@@ -1,3 +1,5 @@
+import { billingSummary } from "./billing";
+import { prepareDemo, execute } from "../finance/database";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture, demoId } from "../../lib/db";
@@ -37,7 +39,54 @@ test("enroll and reserve using the same FirstGear database", async () => {
         courseId,
         status: "New",
       });
+      // An explicit zero is only for this disposable test fixture.
+      await q("select set_config('school.course_tax_bps','0',true)");
       const { enrollmentId } = await action("enroll", { courseId, enquiryId });
+      await prepareDemo(q);
+      const actor = { id: demoId, role: "admin" };
+      assert.equal(
+        (await billingSummary(q, demoId, studentId)).invoiceCount,
+        0,
+      );
+      assert.equal(
+        (await action("profile", { studentId })).enrollments[0].terms
+          .taxBasisPoints,
+        0,
+      );
+      const { invoiceId } = (await execute(
+        q,
+        actor,
+        "invoices",
+        null,
+        { enrollmentId },
+        crypto.randomUUID(),
+      )) as { invoiceId: string };
+      await execute(
+        q,
+        actor,
+        "payments",
+        invoiceId,
+        { method: "upi", amountPaise: 500000 },
+        crypto.randomUUID(),
+      );
+      const expected = {
+        paidPaise: 500000,
+        outstandingPaise: 250000,
+        invoiceCount: 1,
+      };
+      assert.deepEqual(await billingSummary(q, demoId, studentId), expected);
+      const owner = crypto.randomUUID(),
+        other = crypto.randomUUID();
+      await q(
+        "insert into profiles(id,display_name,role) values($1,'Owner','learner'),($2,'Other','learner')",
+        [owner, other],
+      );
+      await q("update students set profile_id=$1 where id=$2", [
+        owner,
+        studentId,
+      ]);
+      assert.deepEqual(await billingSummary(q, owner, studentId), expected);
+      assert.equal((await billingSummary(q, other, studentId)).invoiceCount, 0);
       const date = puneDate(new Date(Date.now() + 86400000));
       const result = (await schedule(q, demoId, "availability", {
         enrollmentId,

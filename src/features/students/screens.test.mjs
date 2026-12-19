@@ -61,7 +61,7 @@ globalThis.fetch = (path, init) =>
 let receipt;
 render(React.createElement(Intake, { onEnrolled: (r) => (receipt = r) }));
 const click = async (text) => fireEvent.click(await screen.findByText(text));
-await click("New enquiry");
+await click("Register New Student");
 const change = (label, value) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 change("Name", "Fictional student");

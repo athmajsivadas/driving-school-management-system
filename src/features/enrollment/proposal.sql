@@ -184,7 +184,8 @@ begin
  if units not between 1 and 100 then raise exception 'INVALID'; end if;
  if (body->>'expectedPaise')::int<>c.price_paise*units then raise exception 'CONFLICT'; end if;
  insert into enrollments(student_id,enquiry_id,course_id,price_paise,duration_minutes,practical_count,simulator_count,terms)
- values(sid,e.id,cid,c.price_paise*units,c.duration_minutes,c.practical_count*units,c.simulator_count,to_jsonb(c)) returning id into eid;
+ values(sid,e.id,cid,c.price_paise*units,c.duration_minutes,c.practical_count*units,c.simulator_count,
+ to_jsonb(c)||jsonb_strip_nulls(jsonb_build_object('taxBasisPoints',nullif(current_setting('school.course_tax_bps',true),'')::int))) returning id into eid;
  insert into lesson_credits(enrollment_id,state,source) select eid,'available','course' from generate_series(1,c.practical_count*units);
  update students set status='active' where id=sid;
  update enquiries set converted_at=now(),status='Converted',course_id=cid where id=e.id;

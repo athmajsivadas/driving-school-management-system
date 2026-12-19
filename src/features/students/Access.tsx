@@ -64,6 +64,9 @@ export function Access({
   if (["admin", "staff"].includes(data.role))
     return (
       <>
+        <a className={button} href="/operations">
+          Operations and billing
+        </a>
         {assessment}
         {children}
       </>

@@ -121,13 +121,13 @@ export function Workspace({
           <a href="/students">FirstGear</a>
         </strong>
         <a className="underline" href="/">
-          Lesson planner
+          School dashboard
         </a>
         {demo && <span>Local demo · fictional data only</span>}
       </header>
       {!ready ? (
         <a className={primary} href="/">
-          Sign in through the planner
+          Sign in to FirstGear
         </a>
       ) : (
         <>

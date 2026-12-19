@@ -110,7 +110,7 @@ export function Intake(props: Props) {
           onClick={() => start()}
         >
           <Plus size={18} />
-          New enquiry
+          Register New Student
         </button>
       </header>
       {notice}

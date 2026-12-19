@@ -1,3 +1,9 @@
+.fg-students nav {
+  background: transparent;
+  padding: 0;
+  flex-direction: row;
+  color: #0f172a;
+}
 .fg-students {
   color: #0f172a;
   overflow-wrap: anywhere;
