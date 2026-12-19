@@ -6,7 +6,7 @@ async function main() {
   const live = process.argv.includes("--send");
   const send=deliveryAdapter();
   if (!live) {
-    console.log(await deliverOne(transaction) ? "Reminder pending" : "No queued reminder is due. Dry run skips fleet generation and delivery.");
+    console.log(await deliverOne(transaction) ? "Dry run: reminder pending. Skips fleet generation and delivery." : "No queued reminder is due. Dry run skips fleet generation and delivery.");
     return;
   }
   if (!send)

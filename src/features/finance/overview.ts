@@ -28,7 +28,7 @@ export async function overview(q: Query, actor: Session, summary=false) {
     ),
   });
   if (actor.role === "staff")
-    return { role: "staff" as const, vehicles: (await queries(q).roster()).vehicles, ...(await billing()) };
+    return { role: "staff" as const, vehicles: await queries(q).readVehicles(), ...(await billing()) };
   const compact = summary && !instructor;
   const lessons = compact ? [] : await rows<{
     id: string;

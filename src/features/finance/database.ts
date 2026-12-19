@@ -57,21 +57,8 @@ export function queries(q: Query) {
     return r;
   }
   // Combine the core vehicle and instructor columns with the additional details stored in ops.
-  async function roster(): Promise<Roster> {
-    const instructors = (
-      await rows("select * from instructors order by name")
-    ).map((i) => ({
-      phone: "",
-      preferences: "",
-      experienceYears: 0,
-      active: true,
-      qualifications: i.qualifications,
-      ...i.ops,
-      id: i.id,
-      name: i.name,
-      hourlyRatePaise: i.hourly_rate_paise,
-    }));
-    const vehicles = (
+  async function readVehicles():Promise<Roster["vehicles"]>{
+    return (
       await rows("select * from vehicles order by registration")
     ).map((v) => ({
       model: "",
@@ -88,6 +75,22 @@ export function queries(q: Query) {
       vehicleType: v.vehicle_type,
       status: v.status,
     }));
+  }
+  async function roster(): Promise<Roster> {
+    const instructors = (
+      await rows("select * from instructors order by name")
+    ).map((i) => ({
+      phone: "",
+      preferences: "",
+      experienceYears: 0,
+      active: true,
+      qualifications: i.qualifications,
+      ...i.ops,
+      id: i.id,
+      name: i.name,
+      hourlyRatePaise: i.hourly_rate_paise,
+    }));
+    const vehicles = await readVehicles();
     const shifts = await rows<Roster["shifts"][number]>(
       'select instructor_id "instructorId",starts_at "startsAt",ends_at "endsAt" from shifts order by starts_at',
     );
@@ -108,7 +111,7 @@ export function queries(q: Query) {
       id ?? null,
     );
   }
-  return { one, rows, roster, invoices };
+  return { one, rows, roster, invoices, readVehicles };
 }
 // Dispatch an authorized operations request to its database workflow using the same transaction.
 export async function execute(

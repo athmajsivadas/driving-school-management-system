@@ -2,7 +2,7 @@
 
 Run npm ci and npm run demo with Node 24. Open /students from the shared dashboard. The fictional admin can schedule trials from saved enquiries, enroll learners, book lessons, collect payments through /operations, and record attendance and assessments. Learners and guardians see their authorized records. Only assigned instructors and admins can submit attendance.
 
-Follow the [database setup](../../../README.md) before live use. The shared reserve_rto function is in migration 008. Demo uploads use the temporary PGlite fixture. Use fictional files only. Quiz attempts expire after ten minutes and the default school.readiness setting is 80 percent. Licence notifications are queued locally. There is no external delivery.
+Follow the [database setup](../../../README.md) before live use. The shared reserve_rto function is in migration 008. Demo uploads use the temporary PGlite fixture. Use fictional files only. Quiz attempts expire after ten minutes and the default school.readiness setting is 80 percent. Licence notifications are queued locally. The reminder worker can deliver through a configured webhook in send mode.
 
 Run npm test for the booking, billing, assessment, RTO, access and simulated screen checks.
 
