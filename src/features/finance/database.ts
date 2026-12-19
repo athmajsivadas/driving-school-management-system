@@ -128,6 +128,9 @@ export async function execute(
       "insert into notifications(recipient_id,event_key,due_at,message) select id,$1,now(),$2 from profiles where role in ('staff','admin') on conflict do nothing",
       [event, message],
     );
+  const impacted=(id:string)=>rows(`select id,kind,starts_at,occupied_from,ends_at from bookings
+    where vehicle_id=$1 and status='confirmed' and ends_at>now() order by id`,id);
+  if(action==="vehicleImpact") return impacted((body as {id:string}).id);
   const tx: Transaction = {
     async lockRequest(a, k) {
       const old = (
@@ -166,7 +169,26 @@ export async function execute(
       ).id;
     },
     async saveVehicle(input) {
-      const { id, registration, vehicleType, status, ...meta } = input;
+      const { id, registration, vehicleType, status, reviewed, ...meta } = input;
+      if(id){
+        const current=await one("select vehicle_type from vehicles where id=$1",id);
+        const affected=await impacted(id);
+        if(affected.length && JSON.stringify(reviewed)!==JSON.stringify(affected.map(b=>b.id)))throw Error("INVALID_INPUT");
+        for(const b of affected){
+          const valid=await one("select vehicle_eligible($1::text,$2::jsonb,$3::timestamptz) ok",vehicleType,JSON.stringify(meta),b.starts_at);
+          if(status==="available" && current.vehicle_type===vehicleType && valid.ok)continue;
+          if(b.kind==="rto" || +new Date(b.starts_at)<=Date.now())throw Error("VEHICLE_UNAVAILABLE");
+          const spare=(await rows(`select id,registration from vehicles v where id<>$1 and vehicle_type=$2 and status='available'
+            and vehicle_eligible(vehicle_type,ops,$3) and not exists(select from bookings where vehicle_id=v.id
+            and status='confirmed' and occupied_from<$4 and ends_at>$3) order by registration limit 1`,
+            id,current.vehicle_type,b.occupied_from,b.ends_at))[0];
+          if(!spare)throw Error("VEHICLE_UNAVAILABLE");
+          await q("update bookings set vehicle_id=$1 where id=$2",[spare.id,b.id]);
+          await q(`insert into notifications(recipient_id,event_key,due_at,message)
+            select s.profile_id,'vehicle:'||gen_random_uuid()||':'||b.id,now(),$2 from bookings b join students s on b.student_id=s.id
+            where b.id=$1 and s.profile_id is not null`,[b.id,"Vehicle changed to "+spare.registration]);
+        }
+      }
       if (vehicleType === "car" && !meta.dualControl && status === "available")
         throw Error("INVALID_INPUT");
       const args = [

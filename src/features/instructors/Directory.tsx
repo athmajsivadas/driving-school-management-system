@@ -51,7 +51,11 @@ type Vehicle = Roster['vehicles'][number]
 // The owner and receptionist use the same fields. Convert numeric inputs before sending them to the API.
 function VehicleForm({v,send}:{v?:Vehicle;send:Send}){
  return <>{v?.status==='breakdown'?<p>Resolve the open breakdown before editing this vehicle.</p>:
- <Submit label="Save vehicle" run={(f,k)=>send('vehicles',{...Object.fromEntries(f),id:v?.id,dualControl:f.has('dualControl'),odometer:Number(f.get('odometer')),serviceDueKm:Number(f.get('serviceDueKm'))},k)}>
+ <Submit label="Save vehicle" run={async(f,k)=>{
+ const affected=v?await send('vehicleImpact',{id:v.id},crypto.randomUUID()) as {id:string;kind:string;starts_at:string}[]:[];
+ if(affected.length&&!window.confirm(affected.map(b=>b.kind+' '+new Date(b.starts_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})).join('\n')+'\nIST. Save and reassign affected lessons if necessary? The edit stops if any replacement is unsafe.'))throw Error('Edit cancelled');
+ return send('vehicles',{...Object.fromEntries(f),reviewed:affected.map(b=>b.id),id:v?.id,dualControl:f.has('dualControl'),odometer:Number(f.get('odometer')),serviceDueKm:Number(f.get('serviceDueKm'))},k)
+ }}>
  {(['registration','model','insurance','insuranceExpiresOn','documentExpiresOn','serviceDueOn','odometer','serviceDueKm'] as const).map(n=><Input key={n} name={n} label={{registration:'Registration',model:'Model',insurance:'Insurance policy number',insuranceExpiresOn:'Insurance expiry',documentExpiresOn:'Document expiry',serviceDueOn:'Next service date',odometer:'Current odometer (km)',serviceDueKm:'Next service at (km)'}[n]} value={v?.[n]} type={n.endsWith('On')?'date':n==='odometer'||n.endsWith('Km')?'number':'text'}/>)}
  <Input name="vehicleType" label="Category" options={['car','scooter']} value={v?.vehicleType}/>
  <Input name="status" label="Operational status" options={['available','maintenance','inactive']} value={v?.status}/>

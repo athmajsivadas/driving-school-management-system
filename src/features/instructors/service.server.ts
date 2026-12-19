@@ -8,7 +8,7 @@ type Log=Input<'fuel'>|Input<'service'>
 // All methods use the same server transaction. Lock affected rows before inspecting them.
 export interface Transaction extends Replay<unknown>{
   saveInstructor(input:Input<'instructors'>):Promise<string>
-  saveVehicle(input:Omit<Vehicle,'id'> & {id?:string}):Promise<string>
+  saveVehicle(input:Omit<Vehicle,'id'> & {id?:string;reviewed?:string[]}):Promise<string>
   addShifts(rows:Roster['shifts']):Promise<void>
   ownsInstructor(actor:string,instructorId:string):Promise<boolean>
   requestLeave(data:Omit<Leave,'id'>):Promise<string>

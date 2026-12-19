@@ -4,7 +4,7 @@ export function permitted(role: string, action: string) {
   return (
     role === "admin" ||
     (role === "staff" &&
-      ["resources", "vehicles", "extras", "payments", "invoices", "breakdowns"].includes(action)) ||
+      ["resources", "vehicleImpact", "vehicles", "extras", "payments", "invoices", "breakdowns"].includes(action)) ||
     (role === "instructor" && ["breakdowns", "leaves"].includes(action))
   );
 }

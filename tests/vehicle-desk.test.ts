@@ -53,9 +53,13 @@ test("reception registers a car, owner updates insurance and learner is denied",
       return vehicle;
     };
     const { id } = await get();
+    const impact=(actor:typeof staff)=>run(q=>execute(q,actor,"vehicleImpact",null,{id},crypto.randomUUID()));
+    await assert.rejects(impact(learner),/FORBIDDEN/);
+    assert.deepEqual(await impact(staff),[]);
     await save(admin, { ...car, id, insurance: "QA renewed" });
     assert.equal((await get()).insurance, "QA renewed");
-    await assert.rejects(save(staff, { ...car, id, odometer: 1 }));
+    await assert.rejects(save(staff, { ...car, id, odometer: 1 }),/NOT_FOUND/);
+    assert.equal((await get()).odometer,car.odometer);
   } finally {
     await db.close();
   }
