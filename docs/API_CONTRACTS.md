@@ -4,6 +4,20 @@ Use authenticated JSON under `/api`. Use camelCase in JSON, snake_case in [Postg
 
 For POST requests send an Idempotency-Key header. Scope it to the authenticated caller. A retry with the same route and body returns the stored result. Reject changed input under the same key with 409. Do not accept a client-supplied role, balance or teaching rate.
 
+## Integrated endpoints
+
+GET /api/dashboard includes notices with id, message and due_at. A null list means the reminders service is unavailable. Instructor selection filters provisional availability on the client. The server checks the selected instructor and vehicle again at booking time.
+
+Admin-only POST endpoints under /api/operations require an Idempotency-Key.
+
+| Action | Request fields | Effect |
+| --- | --- | --- |
+| capacity | vehicleId, date, availableMinutes (0–840) | Update daily vehicle capacity |
+| usage | bookingId, driver (learner or instructor), startsAt, endsAt | Log a non-overlapping interval within a completed driving lesson |
+| settlePayroll | bookingId | Record the first paidAt timestamp without initiating a transfer |
+
+## Proposed contracts
+
 | Owner | Method and path | Request fields | Result inside data |
 | --- | --- | --- | --- |
 | Athul | POST /enrollments | enquiryId, courseId | studentId, enrollmentId, availableCredits |

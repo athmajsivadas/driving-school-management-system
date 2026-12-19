@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { auth } from "../../lib/browser-auth";
 import {
   Gauge,
   CalendarDays,
@@ -14,9 +14,6 @@ import {
 import dynamic from "next/dynamic";
 import Planner from "@/features/bookings/Planner";
 const Operations = dynamic(() => import("@/features/analytics/Operations"));
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL,
-  key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const auth = url && key ? createClient(url, key).auth : null;
 const roles = {
   admin: ["admin", "School overview"],
   staff: ["staff", "Reception desk"],
@@ -26,6 +23,7 @@ const roles = {
 };
 type Dashboard = {
   profile: { display_name: string; role: keyof typeof roles };
+  notices?: { id: string; message: string; due_at: string }[] | null;
   metrics: Record<string, number>;
   learners: {
     name: string;
@@ -172,7 +170,7 @@ export default function Workspace({
         key={token}
         token={token}
         demo={demo}
-        logout={() => void auth?.signOut()}
+        logout={() => void logout()}
       />
     );
   if (!data)
@@ -277,6 +275,23 @@ export default function Workspace({
             )}
             {guardian && <ShieldCheck size={36} />}
           </div>
+          {data.notices === null && <p>Reminders are unavailable.</p>}
+          {!!data.notices?.length && (
+            <section>
+              <h2>Recent reminders · IST</h2>
+              {data.notices.map((n) => (
+                <p key={n.id}>
+                  {format(n.due_at, {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}{" "}
+                  · {n.message}
+                </p>
+              ))}
+            </section>
+          )}
           <div className="stats">
             {Object.entries(data.metrics).map(([key, value]) => (
               <section key={key}>

@@ -17,6 +17,8 @@ export async function fixture() {
     "006_learning",
     "007_quizzes",
     "008_reservations",
+    "009_fleet",
+    "010_notices",
   ])
     await db.exec(readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
   await db.exec(
@@ -41,14 +43,25 @@ export async function transaction<T>(run: (q: Query) => Promise<T>) {
   const client = await (state.fgPool ??= new Pool({
     connectionString: process.env.DATABASE_URL,
     max: 4,
+    connectionTimeoutMillis: 8000,
+    idleTimeoutMillis: 15000,
   })).connect();
   try {
     await client.query("BEGIN");
+    await client.query("set local statement_timeout = '20s'");
+    const tax = process.env.FIRSTGEAR_COURSE_TAX_BPS;
+    if (tax) {
+      if (!/^\d+$/.test(tax) || Number(tax) > 10000)
+        throw Error("Invalid course tax configuration");
+      await client.query("select set_config('school.course_tax_bps',$1,true)", [
+        tax,
+      ]);
+    }
     const result = await run((s, p) => client.query(s, p));
     await client.query("COMMIT");
     return result;
   } catch (e) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
     client.release();

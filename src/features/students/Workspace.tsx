@@ -1,7 +1,8 @@
 "use client";
 import "./workspace.css";
+import { useInstructorFilter } from "../bookings/InstructorFilter";
 import { useEffect, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { auth } from "../../lib/browser-auth";
 import { Access } from "./Access";
 import { Admissions } from "./Admissions";
 import { Dashboard } from "../student-dashboard/Dashboard";
@@ -44,6 +45,7 @@ function Slots({
       date,
   );
   const { run, busy, notice } = useAction();
+  const { slots, filter } = useInstructorFilter(data?.slots);
   return (
     <section className={panel}>
       <h2>{trial ? "Book trial" : "Book practical lesson"}</h2>
@@ -61,13 +63,14 @@ function Slots({
         Back
       </button>
       {notice}
-      {!data ? (
+      {filter}
+      {!slots ? (
         state
-      ) : !data.slots.length ? (
-        <p>No available slots. Try another date.</p>
+      ) : !slots.length ? (
+        <p>No available slots. Try another date or instructor.</p>
       ) : (
         <div className="grid max-h-96 gap-2 overflow-auto sm:grid-cols-2">
-          {data.slots.map((s) => (
+          {slots.map((s) => (
             <button
               className={button}
               disabled={busy}
@@ -126,16 +129,11 @@ export function Workspace({
     [booking, book] = useState(""),
     [version, refresh] = useState(0);
   useEffect(() => {
-    if (demo) return;
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL,
-      key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-    if (!url || !key) return;
-    const { data } = createClient(url, key).auth.onAuthStateChange(
-      (_, session) => {
-        setBearer(session?.access_token);
-        show(!!session);
-      },
-    );
+    if (demo || !auth) return;
+    const { data } = auth.onAuthStateChange((_, session) => {
+      setBearer(session?.access_token);
+      show(!!session);
+    });
     return () => {
       data.subscription.unsubscribe();
       setBearer(undefined);

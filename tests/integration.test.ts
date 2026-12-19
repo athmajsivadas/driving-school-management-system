@@ -96,6 +96,28 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
         { skill: "Reverse parking", rating: 4, notes: "Good control" },
       ],
     });
+    const alternate = (
+      await book("availability", { date: day(4), enrollmentId })
+    ).slots.find(
+      (s: { instructorId: string }) => s.instructorId !== slot.instructorId,
+    );
+    assert.ok(alternate);
+    await db.query("update instructors set profile_id=$1 where id=$2", [
+      unrelated,
+      alternate.instructorId,
+    ]);
+    const next = await book("bookings", {
+      ...JSON.parse(JSON.stringify(alternate)),
+      enrollmentId,
+    });
+    const substitute = await run((q) =>
+      overview(q, { role: "instructor", id: unrelated }),
+    );
+    assert.equal(substitute.role, "instructor");
+    assert.equal(substitute.lessons.length, 1);
+    assert.equal(substitute.lessons[0].id, next.bookingId);
+    assert.match(substitute.lessons[0].feedback, /Good control/);
+    await book("bookings/" + next.bookingId + "/cancel", {});
     const { licenceId } = await action("licence", {
       studentId,
       stage: "Issued",
@@ -121,6 +143,10 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
       book("bookings", { ...slot, enrollmentId }),
       /unavailable/,
     );
+    const before = await run((q) => overview(q, actor));
+    assert.equal(before.role, "admin");
+    assert.ok(before.reservations.some((r) => r.vehicleId === vehicleId));
+    assert.ok(!before.lessons.some((l) => l.id === appointment.bookingId));
     const r = (await run((q) =>
       execute(
         q,
@@ -150,8 +176,27 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
       id: appointment.testId,
       result: "pass",
     });
+    const settlement = (role: string, id: string, key: string) =>
+      run((q) =>
+        execute(
+          q,
+          { id, role },
+          "settlePayroll",
+          null,
+          { bookingId: lesson.bookingId },
+          key,
+        ),
+      );
+    await assert.rejects(
+      settlement("instructor", teacher, "reject"),
+      /FORBIDDEN/,
+    );
+    const receipt = await settlement("admin", demoId, "pay");
+    assert.deepEqual(await settlement("admin", demoId, "pay"), receipt);
+    assert.deepEqual(await settlement("admin", demoId, "retry"), receipt);
     const state = await run((q) => overview(q, actor));
     assert.equal(state.role, "admin");
+    assert.ok(state.records[0].paidAt);
     assert.equal(state.metrics.attempts[0].result, "pass");
     assert.equal(state.metrics.teaching[0].minutes, 42);
   } finally {

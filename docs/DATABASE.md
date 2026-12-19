@@ -4,7 +4,7 @@ Use UUID primary keys, snake_case columns, explicit foreign keys and created_at 
 
 ## Applied schema and integration order
 
-Migrations 001 through 004 establish the planner and authenticated dashboard. Apply 005_operations, 006_learning, 007_quizzes and 008_reservations together. Keep fictional seeds out of production. The table lists below describe the broader target design.
+Migrations 001 through 004 establish the planner and authenticated dashboard. Apply 005_operations, 006_learning, 007_quizzes 008_reservations, 009_fleet and 010_notices together. Vehicle capacity is keyed by vehicle and IST service day. Driving intervals reference a completed booking and linked driver profile. Only administrators record capacity, driving and payroll settlement. The authenticated firstgear_notices() function returns up to ten due messages for auth.uid() and excludes expired licence reminders. Keep fictional seeds out of production. The table lists below describe the broader target design.
 
 The current service serializes contested writes with a share row exclusive lock on bookings. A trial has a trial_course_id and instructor, with no enrollment or lesson credit. An RTO appointment has a vehicle and learner, with no instructor or enrollment. The server-only reserve_rto function runs inside school_action. A completed session stores actual_minutes, feedback and a single payroll rate snapshot keyed by booking_id. An absence has zero minutes. Future breakdown substitutions change only vehicle_id and queue notifications in the same transaction.
 

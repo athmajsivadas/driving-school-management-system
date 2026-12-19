@@ -38,7 +38,11 @@ export async function overview(q: Query, actor: Session) {
     lessonNumber: number;
     feedback: string;
   }>(
-    `select b.id,b.instructor_id "instructorId",b.vehicle_id "vehicleId",v.registration,s.name student,coalesce(s.pickup_location,'Pickup unrecorded') pickup,b.status,b.actual_minutes "actualMinutes",b.starts_at "startsAt",b.ends_at "endsAt",row_number() over(partition by b.enrollment_id order by b.starts_at)::int "lessonNumber",'' feedback from bookings b join vehicles v on v.id=b.vehicle_id join students s on s.id=b.student_id where b.status in ('confirmed','completed') and ($1::uuid is null or b.instructor_id=$1) order by b.starts_at`,
+    `select b.id,b.instructor_id "instructorId",b.vehicle_id "vehicleId",v.registration,s.name student,coalesce(s.pickup_location,'Pickup unrecorded') pickup,b.status,b.actual_minutes "actualMinutes",b.starts_at "startsAt",b.ends_at "endsAt",row_number() over(partition by b.enrollment_id order by b.starts_at)::int "lessonNumber",coalesce((select string_agg(a.skill||' '||a.rating||'/5 '||coalesce(a.notes,''), ' · ' order by a.skill)
+      from assessments a where a.booking_id=(
+        select prior.id from bookings prior where prior.student_id=b.student_id and prior.status='completed'
+          and prior.ends_at<=b.starts_at and exists(select 1 from assessments mark where mark.booking_id=prior.id)
+        order by prior.ends_at desc limit 1)), '') feedback from bookings b join vehicles v on v.id=b.vehicle_id join students s on s.id=b.student_id where b.kind <> 'rto' and b.status in ('confirmed','completed') and ($1::uuid is null or b.instructor_id=$1) order by b.starts_at`,
     instructor,
   );
   const records = await rows<Completed>(
@@ -56,14 +60,11 @@ export async function overview(q: Query, actor: Session) {
     };
   const data = await roster();
   const accounts = await billing();
-  const reservations = lessons
-    .filter((l) => l.status === "confirmed")
-    .map((l) => ({
-      vehicleId: l.vehicleId,
-      startsAt: l.startsAt,
-      endsAt: l.endsAt,
-      releasedAt: null,
-    }));
+  // Include RTO blocks in vehicle availability without counting them as lessons.
+  const reservations = await rows<{vehicleId:string;startsAt:string;endsAt:string;releasedAt:null}>(
+    `select vehicle_id "vehicleId",starts_at "startsAt",ends_at "endsAt",null "releasedAt"
+     from bookings where status='confirmed' and ends_at>now()`
+  );
   const incidents = await rows("select * from breakdowns");
   const history = await rows<{
     sourceId: string;
@@ -113,7 +114,13 @@ export async function overview(q: Query, actor: Session) {
     attempts: await rows<Metrics["attempts"][number]>(
       "select attempt_number as \"attemptNumber\",to_char(decided_at at time zone 'Asia/Kolkata','YYYY-MM-DD') date,result from rto_tests where result is not null",
     ),
-    usage: [],
+    usage: await rows<Metrics["usage"][number]>(
+      `select v.registration vehicle,c.service_day::text date,c.available_minutes "availableMinutes",
+       coalesce(round(sum(extract(epoch from u.ends_at-u.starts_at))/60),0)::int "usedMinutes"
+       from vehicle_capacity c join vehicles v on v.id=c.vehicle_id
+       left join vehicle_usage u on u.vehicle_id=c.vehicle_id and (u.starts_at at time zone 'Asia/Kolkata')::date=c.service_day
+       group by v.registration,c.service_day,c.available_minutes`
+    ),
   };
   return {
     role: "admin" as const,
@@ -126,6 +133,12 @@ export async function overview(q: Query, actor: Session) {
     reservations,
     history: history.map((h) => ({ ...h, date: h.incurredOn })),
     usage,
+    drivingSessions:await rows<{id:string;vehicleId:string;student:string;instructor:string;startsAt:string;endsAt:string;learnerLinked:boolean;instructorLinked:boolean}>(
+      `select b.id,b.vehicle_id "vehicleId",s.name student,i.name instructor,b.starts_at "startsAt",b.ends_at "endsAt",
+       s.profile_id is not null "learnerLinked",i.profile_id is not null "instructorLinked"
+       from bookings b join students s on s.id=b.student_id join instructors i on i.id=b.instructor_id
+       where b.status='completed' and b.kind in ('practical','trial','extra') order by b.starts_at desc`
+    ),
     metrics,
     open: Object.fromEntries(
       incidents

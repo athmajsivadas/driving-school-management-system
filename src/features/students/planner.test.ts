@@ -1,4 +1,5 @@
 import { billingSummary } from "./billing";
+import { overview } from "../finance/overview";
 import { execute } from "../finance/database";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -161,6 +162,53 @@ test("enroll and reserve using the same FirstGear database", async () => {
         ).rows[0].state,
         "consumed",
       );
+      const lesson = (
+        await q(
+          "select vehicle_id, starts_at, ends_at from bookings where id=$1",
+          [bookingId],
+        )
+      ).rows[0];
+      const log = {
+        bookingId,
+        driver: "learner",
+        startsAt: new Date(lesson.starts_at).toISOString(),
+        endsAt: new Date(lesson.ends_at).toISOString(),
+      };
+      await assert.rejects(
+        execute(
+          q,
+          actor,
+          "usage",
+          null,
+          { ...log, driver: "instructor" },
+          "unlinked",
+        ),
+        /INVALID_INPUT/,
+      );
+      await execute(q, actor, "usage", null, log, "driver");
+      await execute(q, actor, "usage", null, log, "driver");
+      await assert.rejects(
+        execute(q, actor, "usage", null, log, "duplicate"),
+        /INVALID_INPUT/,
+      );
+      await execute(
+        q,
+        actor,
+        "capacity",
+        null,
+        {
+          vehicleId: lesson.vehicle_id,
+          date: puneDate(new Date(log.startsAt)),
+          availableMinutes: 420,
+        },
+        "capacity",
+      );
+      const summary = await overview(q, actor);
+      assert.equal(summary.role, "admin");
+      assert.equal(summary.usage.length, 1);
+      assert.equal(summary.usage[0].actualDriverId, owner);
+      assert.equal(summary.metrics.usage[0].usedMinutes, 45);
+      assert.equal(summary.metrics.usage[0].availableMinutes, 420);
       const published = await action("progress", { studentId });
       assert.deepEqual(published.lessons[0].assessments, assessments);
       assert.equal(

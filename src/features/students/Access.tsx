@@ -4,7 +4,7 @@ import type { Mark } from "../training/progress";
 import { local, api, type Profile } from "./client";
 import { Dashboard } from "../student-dashboard/Dashboard";
 import { Attendance, LinkedProgress } from "../training/Training";
-import type { ReactNode } from "react";
+import { useEffect,type ReactNode } from "react";
 export function Access({
   children,
   book,
@@ -31,6 +31,17 @@ export function Access({
     }[];
     students: { id: string; name: string }[];
   }>("students/access");
+  useEffect(()=>{
+    const id = new URLSearchParams(location.search).get("lesson");
+    if(!id || !data?.assigned.some(x=>x.id===id))return;
+    const item = document.getElementById("assessment-"+id);
+    if(item instanceof HTMLDetailsElement){
+      const group=item.parentElement;
+      if(group instanceof HTMLDetailsElement)group.open=true;
+      item.open=true;
+      item.scrollIntoView({block:"start"});
+    }
+  },[data]);
   if (!data) return state;
   const assessment = data.assigned.length > 0 && (
     <details className={panel}>
@@ -38,7 +49,7 @@ export function Access({
         Lesson assessments · {data.assigned.length} bookings
       </summary>
       {data.assigned.map((x) => (
-        <details key={x.id}>
+        <details key={x.id} id={"assessment-"+x.id}>
           <summary className="cursor-pointer py-3">
             {local(x.startsAt)} · {x.name} · {x.kind}{" "}
             {x.status === "completed"

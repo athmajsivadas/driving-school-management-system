@@ -160,17 +160,19 @@ export default function Operations({
                     minutes={pay.minutes}
                     earned={pay.earned}
                     actions={(s) => (
-                      <p>{s.status} · Attendance integration pending</p>
+                      s.status==="confirmed" ?
+                      <a className="inline-flex min-h-11 items-center font-semibold underline" href={"/students?lesson="+s.id}>
+                        {Date.parse(s.endsAt)<=Date.parse(data.now)?"Record attendance":"Prepare assessment"}
+                      </a> : <p>Lesson completed</p>
                     )}
                   />
                 )}
                 {(data.role === "instructor" || tab === "Payroll") && (
                   <>
                     <p>
-                      Recorded payroll only. Awaiting the shared lesson
-                      completion feed.
+                      Pay uses recorded teaching minutes and the hourly rate at completion.
                     </p>
-                    <Salary id={id} records={data.records} today={data.today} />
+                    <Salary send={data.role==="admin"?send:undefined} id={id} records={data.records} today={data.today} />
                   </>
                 )}
               </>

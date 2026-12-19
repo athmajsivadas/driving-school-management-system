@@ -1,4 +1,5 @@
 "use client";
+import { useInstructorFilter } from "./InstructorFilter";
 import { useState, useEffect } from "react";
 
 import { CalendarDays, ArrowRight, Clock3, CarFront } from "lucide-react";
@@ -40,7 +41,7 @@ export default function Planner({ token }: { token: string }) {
   const [data, setData] = useState<Schedule>();
   const [date, setDate] = useState(day(1));
   const [id, select] = useState("");
-  const [slots, setSlots] = useState<Slot[]>();
+  const [available, setSlots] = useState<Slot[]>();
   const [choice, choose] = useState<Slot>();
   const [moving, move] = useState<Lesson>();
   const [message, tell] = useState("");
@@ -134,6 +135,9 @@ export default function Planner({ token }: { token: string }) {
       setBusy(false);
     }
   }
+  const { slots, filter } = useInstructorFilter(available, () =>
+    choose(undefined),
+  );
   const times = [...new Set(slots?.map((s) => s.startsAt))];
   return (
     <>
@@ -188,6 +192,7 @@ export default function Planner({ token }: { token: string }) {
                       onChange={(e) => setDate(e.target.value)}
                     />
                   </label>
+                  {filter}
                   <div className="row">
                     <h3>Available times</h3>
                     <span>{times.length} slots</span>
@@ -195,7 +200,7 @@ export default function Planner({ token }: { token: string }) {
                   {!slots ? (
                     <p>{date ? "Checking shifts…" : "Choose a date."}</p>
                   ) : !times.length ? (
-                    <p>No slots available. Try a different date.</p>
+                    <p>No slots available. Try another date or instructor.</p>
                   ) : (
                     <div className="slots">
                       {times.map((t) => (

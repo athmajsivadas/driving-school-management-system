@@ -12,8 +12,11 @@ export async function GET(req: Request) {
     return ok(
       await transaction(async (q) => {
         await q("select set_config('request.jwt.claim.sub',$1,true)", [demoId]);
-        return (await q("select firstgear_dashboard() as dashboard")).rows[0]
-          .dashboard;
+        return (
+          await q(
+            "select firstgear_dashboard() || jsonb_build_object('notices',firstgear_notices()) as dashboard",
+          )
+        ).rows[0].dashboard;
       }),
     );
   const token = req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
@@ -34,5 +37,6 @@ export async function GET(req: Request) {
           error.code === "PGRST301" ? 401 : 503,
           "Unable to load your dashboard. Try again.",
         );
-  return ok(data);
+  const notices = await client.rpc("firstgear_notices");
+  return ok({ ...data, notices: notices.error ? null : notices.data });
 }

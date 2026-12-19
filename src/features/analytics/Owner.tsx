@@ -20,6 +20,7 @@ export function Owner({data,today,snapshot}:{data:Metrics;today:string;snapshot:
  {!result?<p role="alert">Choose a valid date range.</p>:<>
  <p>{from} – {to} · IST</p>
  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{rows.map(([name,value])=><div key={name} className={panel}>{name}<p className="text-2xl font-semibold">{value?.toLocaleString('en-IN')??'No data'}</p></div>)}</div>
+ <p>Fleet utilization covers vehicle days with recorded capacity and uses verified driving intervals.</p>
  <h2 className="text-xl font-semibold">Current operations</h2>
  <div className="flex flex-wrap gap-4">{Object.entries(snapshot).map(([key,value])=><p key={key} className={panel}>{key.replace(/[A-Z]/g,' $&')} <strong>{value??"No data"}</strong></p>)}</div>
  <div className="grid gap-4 lg:grid-cols-2">{series.map(([name,values])=><section className={panel+' min-w-0'} key={name}>

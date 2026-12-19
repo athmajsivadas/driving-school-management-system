@@ -1,4 +1,7 @@
 'use client'
+import {DrivingLog} from './DrivingLog'
+import type {overview} from '../finance/overview'
+type Admin=Extract<Awaited<ReturnType<typeof overview>>,{role:'admin'}>
 import {useState} from 'react'
 import {alerts,investigate,type Usage,type Expense,costs} from './fleet'
 import {Input,Submit,field,panel,str,type Send} from '../finance/Controls'
@@ -7,7 +10,7 @@ import {Breakdown} from '../vehicles/Breakdown'
 import type {Vehicle} from '../instructors/resources'
 import type {Result} from '../vehicles/incidents'
 type Event={vehicleId:string;date:string;description:string;amountPaise:number;category:string}
-export function Fleet({vehicles,usage,expenses,history,open,today,send}:{vehicles:Vehicle[];usage:Usage[];expenses:Expense[];history:Event[];open:Record<string,Result>;today:string;send:Send}){
+export function Fleet({drivingSessions,metrics,vehicles,usage,expenses,history,open,today,send}:{drivingSessions:Admin['drivingSessions'];metrics:Admin['metrics'];vehicles:Vehicle[];usage:Usage[];expenses:Expense[];history:Event[];open:Record<string,Result>;today:string;send:Send}){
  const [id,select]=useState(vehicles[0]?.id??''),[when,time]=useState('')
  const vehicle=vehicles.find(v=>v.id===id)
  const warnings=alerts(vehicles,today)
@@ -20,6 +23,7 @@ export function Fleet({vehicles,usage,expenses,history,open,today,send}:{vehicle
  {vehicle&&<div key={id} className="space-y-4">
  <p>{vehicle.odometer} km · Fuel this month {money(monthly[id]??0)}</p>
  <Breakdown key={id} vehicleId={id} admin send={send} initial={open[id]}/>
+ <DrivingLog sessions={drivingSessions.filter(s=>s.vehicleId===id)} vehicleId={id} today={today} send={send} capacity={metrics.usage.filter(c=>c.vehicle===vehicle.registration)}/>
  <div className="grid gap-4 lg:grid-cols-2">
  <section className={panel}><Submit label="Log fuel" run={(f,k)=>send('fuel',{vehicleId:id,filledAt:str(f,'date')+':00+05:30',litres:Number(f.get('litres')),amountPaise:paise(str(f,'cost')),odometer:Number(f.get('km'))},k)}>
  <Input name="date" label="Filled (IST)" type="datetime-local"/><Input name="litres" label="Litres"/><Input name="cost" label="Cost (₹)"/><Input name="km" type="number" label="Odometer (km)"/></Submit></section>

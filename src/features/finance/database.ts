@@ -276,7 +276,7 @@ export async function execute(
     },
   };
   const store: Store = { roster, transaction: (run) => run(tx) };
-  if (!["payments", "breakdowns", "repair"].includes(action))
+  if (!["payments", "breakdowns", "repair","settlePayroll","capacity","usage"].includes(action))
     return service(store, actor)(action, target, body, key);
   if (!key) throw Error("INVALID_INPUT");
   return once(
@@ -305,6 +305,31 @@ export async function execute(
           actor.id,
         );
         return { paymentId: p.id, outstandingPaise };
+      }
+      if(action==="capacity"){
+        const {vehicleId,date,availableMinutes}=body as {vehicleId:string;date:string;availableMinutes:number};
+        return one(`insert into vehicle_capacity(vehicle_id,service_day,available_minutes,recorded_by)
+          values($1,$2,$3,$4) on conflict(vehicle_id,service_day) do update
+          set available_minutes=excluded.available_minutes,recorded_by=excluded.recorded_by,updated_at=now()
+          returning available_minutes as "availableMinutes"`,vehicleId,date,availableMinutes,actor.id);
+      }
+      if(action==="usage"){
+        const {bookingId,driver,startsAt,endsAt}=body as {bookingId:string;driver:string;startsAt:string;endsAt:string};
+        const b=await one(`select b.*,case when $2='learner' then s.profile_id else i.profile_id end as driver
+          from bookings b join students s on s.id=b.student_id join instructors i on i.id=b.instructor_id
+          where b.id=$1 and b.status='completed' and b.kind in ('practical','trial','extra')
+          and b.starts_at<=$3::timestamptz and b.ends_at>=$4::timestamptz and $4::timestamptz<=$5::timestamptz
+          and $3::timestamptz<$4::timestamptz`,bookingId,driver,startsAt,endsAt,new Date().toISOString());
+        if(!b.driver)throw Error("INVALID_INPUT");
+        if((await rows(`select id from vehicle_usage where (vehicle_id=$1 or actual_driver_id=$2)
+           and starts_at<$4 and ends_at>$3`,b.vehicle_id,b.driver,startsAt,endsAt)).length)throw Error("INVALID_INPUT");
+        return one(`insert into vehicle_usage(booking_id,vehicle_id,actual_driver_id,instructor_id,student_id,starts_at,ends_at)
+          values($1,$2,$3,$4,$5,$6,$7) returning id`,bookingId,b.vehicle_id,b.driver,b.instructor_id,b.student_id,startsAt,endsAt);
+      }
+      if (action === "settlePayroll") {
+        const {bookingId}=body as {bookingId:string};
+        const r=await one("update payroll set paid_at=coalesce(paid_at,now()) where booking_id=$1 returning paid_at",bookingId);
+        return {bookingId,paidAt:new Date(r.paid_at).toISOString()};
       }
       if (action === "repair") {
         const { breakdownId, notes } = body as {

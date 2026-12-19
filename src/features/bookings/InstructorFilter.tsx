@@ -1,0 +1,34 @@
+import { useState } from "react";
+
+export function useInstructorFilter<
+  T extends { instructorId: string; instructor: string },
+>(available: T[] | undefined, reset?: () => void) {
+  const [preferred, setPreferred] = useState("");
+  const names = new Map(available?.map((s) => [s.instructorId, s.instructor]));
+  const slots = preferred
+    ? available?.filter((s) => s.instructorId === preferred)
+    : available;
+  const filter = (
+    <label>
+      Preferred instructor
+      <select
+        value={preferred}
+        onChange={(e) => {
+          setPreferred(e.target.value);
+          reset?.();
+        }}
+      >
+        <option value="">Any available instructor</option>
+        {preferred && !names.has(preferred) && (
+          <option value={preferred}>Selected instructor unavailable</option>
+        )}
+        {Array.from(names, ([id, name]) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return { slots, filter };
+}
