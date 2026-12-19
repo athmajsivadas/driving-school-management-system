@@ -1,0 +1,44 @@
+'use client'
+import {useState} from 'react'
+import {Input,Submit,field,panel,str,type Send} from '../finance/Controls'
+import {money} from '../finance/ledger'
+import {currentStatus,type Roster,type Window} from './resources'
+type Props={data:Roster;send:Send;now:string;reservations:Parameters<typeof currentStatus>[1];lessons:(Window & {instructorId:string;student:string;status:string;actualMinutes:number|null})[]}
+export function Directory({data,send,now,reservations,lessons}:Props){
+ const [query,search]=useState(''),[fleet,toggle]=useState(false),[id,select]=useState('')
+ const p=data.instructors.find(x=>x.id===id),v=data.vehicles.find(x=>x.id===id)
+ const rows=fleet?data.vehicles.map(x=>({id:x.id,title:x.registration+' · '+x.model,status:currentStatus(x,reservations,now)})):
+ data.instructors.map(x=>({id:x.id,title:x.name,status:x.active?'Active':'Inactive'}))
+ const filtered=rows.filter(x=>(x.title+' '+x.status).toLowerCase().includes(query.toLowerCase()))
+ const assigned=lessons.filter(l=>l.instructorId===id)
+ return <section className="space-y-5 bg-slate-50 p-4 text-slate-900">
+ <div className="flex flex-wrap gap-4">{['Instructors','Vehicles'].map((t,i)=><button key={t} className="min-h-11 border-b-2 aria-pressed:border-orange-500" aria-pressed={fleet===!!i} onClick={()=>{toggle(!!i);select('');search('')}}>{t}</button>)}</div>
+ <div className="grid gap-5 lg:grid-cols-[1fr_2fr]"><aside className={panel}>
+ <input className={field} aria-label="Search by name or status" placeholder="Search by name or status" value={query} onChange={e=>search(e.target.value)}/>
+ <button className="min-h-11 font-semibold" onClick={()=>select('')}>+ Add {fleet?'vehicle':'instructor'}</button>
+ {!filtered.length&&<p>No matches</p>}
+ {filtered.map(r=><button key={r.id} aria-pressed={id===r.id} className="flex w-full flex-wrap justify-between gap-2 rounded-lg p-3 text-left aria-pressed:bg-orange-100" onClick={()=>select(r.id)}>{r.title}<small>{r.status}</small></button>)}</aside>
+ <div className={panel} key={String(fleet)+id}><h2 className="text-2xl font-semibold">{v?.registration??p?.name??(fleet?'Register vehicle':'Add instructor')}</h2>
+ {fleet?<>{v?.status==='breakdown'?<p>Resolve the open breakdown before editing this vehicle.</p>:
+ <Submit label="Save vehicle" run={(f,k)=>send('vehicles',{...Object.fromEntries(f),id:v?.id,dualControl:f.has('dualControl'),odometer:Number(f.get('odometer')),serviceDueKm:Number(f.get('serviceDueKm'))},k)}>
+ {(['registration','model','insurance','insuranceExpiresOn','documentExpiresOn','serviceDueOn','odometer','serviceDueKm'] as const).map(n=><Input key={n} name={n} label={n.replace(/[A-Z]/g,' $&')} value={v?.[n]} type={n.endsWith('On')?'date':n==='odometer'||n.endsWith('Km')?'number':'text'}/>)}
+ <Input name="vehicleType" label="Category" options={['car','scooter']} value={v?.vehicleType}/>
+ <Input name="status" label="Operational status" options={['available','maintenance','inactive']} value={v?.status}/>
+ <label><input type="checkbox" name="dualControl" defaultChecked={v?.dualControl}/> Dual controls</label></Submit>}</>:
+ <><Submit label="Save instructor" run={(f,k)=>send('instructors',{id:p?.id,name:str(f,'name'),phone:str(f,'phone'),active:f.has('active'),qualifications:f.getAll('type'),preferences:str(f,'preferences'),experienceYears:Number(f.get('experienceYears'))},k)}>
+ <Input name="name" label="Full name" value={p?.name}/><Input name="phone" type="tel" label="Phone" value={p?.phone}/>
+ <Input name="experienceYears" label="Teaching experience (years)" type="number" value={p?.experienceYears}/>
+ <Input name="preferences" label="Preferences" optional value={p?.preferences}/>
+ {(['car','scooter'] as const).map(t=><label key={t}><input type="checkbox" name="type" value={t} defaultChecked={p?.qualifications.includes(t)}/> Qualified for {t}</label>)}
+ <label><input type="checkbox" name="active" defaultChecked={p?.active??true}/> Active</label></Submit>
+ {p&&<><p>{money(p.hourlyRatePaise)} / hour · {assigned.filter(l=>l.status==='completed').reduce((a,l)=>a+(l.actualMinutes??0),0)} minutes taught</p>
+ <details><summary>Assigned lessons ({assigned.length})</summary>{assigned.map(l=><p key={l.startsAt}>{l.student} · {l.startsAt} – {l.endsAt} · {l.status}</p>)}</details>
+ <h3 className="font-semibold">Weekly availability · IST</h3>
+ <Submit label="Add shifts" run={(f,k)=>send('shifts',{instructorId:id,from:str(f,'from'),weekdays:f.getAll('day').map(Number),start:str(f,'start'),end:str(f,'end')},k)}>
+ <Input name="from" type="date" label="Week starting"/><div className="flex flex-wrap gap-3">{'Sun Mon Tue Wed Thu Fri Sat'.split(' ').map((d,i)=><label key={d}><input type="checkbox" name="day" value={i}/>{d}</label>)}</div>
+ <Input type="time" name="start" label="Start" value="06:00"/><Input type="time" name="end" label="End" value="13:00"/></Submit>
+ {data.shifts.filter(s=>s.instructorId===id).map(s=><p key={s.startsAt}>{s.startsAt} – {s.endsAt}</p>)}
+ {data.leaves.filter(l=>l.instructorId===id&&l.status==='pending').map(l=><Submit key={l.id} label="Review leave" run={(f,k)=>send('decision',{leaveId:l.id,status:str(f,'status')},k)}>
+ <p>{l.kind} · {l.startsAt} – {l.endsAt}</p><Input label="Decision" name="status" options={['approved','rejected']}/></Submit>)}</>}</>}
+ </div></div></section>
+}
