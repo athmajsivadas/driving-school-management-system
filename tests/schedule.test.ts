@@ -52,7 +52,8 @@ test("shared resource, retry, rollback, ownership and credit release", async () 
 test("both planners exclude expired, incomplete and due vehicles and recheck on booking",async()=>{
  const db=await fixture();
  try {
-  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[demoId]);
+  await db.query("update students set profile_id=$1 where id=(select student_id from enrollments limit 1)",[demoId]);
+ await db.query("select set_config('request.jwt.claim.sub',$1,false)",[demoId]);
   const run=(path:string,input:unknown)=>db.transaction(tx=>schedule((s,p)=>tx.query(s,p),demoId,path,input,crypto.randomUUID()));
   const {enrollments}=await run("schedule",{});
   const date=new Date(Date.now()+172800000).toISOString().slice(0,10);
@@ -85,4 +86,29 @@ test("lost response retries keep their key until success or a changed intent",()
  assert.equal(intent.start("bookings",{slot:2}),other);
  intent.finish(other);
  assert.notEqual(intent.start("bookings",{slot:2}),other);
+});
+
+for(const engine of ["sql","typescript"]) test(engine+" booking, retry, move, reminder and credit contract",async()=>{
+ const db=await fixture();
+ try{
+ await db.query("update students set profile_id=$1 where id=(select student_id from enrollments limit 1)",[demoId]);
+ await db.query("select set_config('request.jwt.claim.sub',$1,false)",[demoId]);
+ const run=async(path:string,input:unknown,key:string=crypto.randomUUID()):Promise<any>=>engine==="sql"?
+ (await db.query<{result:unknown}>("select firstgear_schedule($1,$2,$3) result",[path,JSON.stringify(input),key])).rows[0].result:
+ db.transaction(tx=>schedule((s,p)=>tx.query(s,p),demoId,path,input,key));
+ const enrollmentId=(await db.query<{id:string}>("select e.id from enrollments e join students s on e.student_id=s.id where s.profile_id=$1",[demoId])).rows[0].id;
+ const date=new Date(Date.now()+172800000).toISOString().slice(0,10);
+ const credits=(await db.query<{n:number}>("select count(*)::int n from lesson_credits where enrollment_id=$1",[enrollmentId])).rows[0].n;
+ const {slots}=await run("availability",{date,enrollmentId});
+ const req=JSON.parse(JSON.stringify({...slots[0],enrollmentId}));
+ const key=crypto.randomUUID();
+ const {bookingId}=await run("bookings",req,key);
+ assert.equal((await run("bookings",req,key)).bookingId,bookingId);
+ assert.ok((await db.query("select id from notifications")).rows.length);
+ const path="bookings/"+bookingId;
+ await assert.rejects(run(path+"/move",{...req,startsAt:new Date(0).toISOString()}));
+ const moved=await run(path+"/move",JSON.parse(JSON.stringify({...slots.at(-1),enrollmentId})));
+ const result=await run("bookings/"+(moved.bookingId??bookingId)+"/cancel",{});
+ assert.equal(result.availableCredits,credits);
+ }finally{await db.close()}
 });
