@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Gauge, CalendarDays } from "lucide-react";
 import type { overview } from "../finance/overview";
 import { sender } from "../finance/client";
+import { Desk } from "../finance/Desk";
 import { Billing } from "../finance/Billing";
 import { Directory, VehicleDesk } from "../instructors/Directory";
 import { Fleet } from "../maintenance/FleetPanel";
@@ -74,6 +75,7 @@ export default function Operations({
         {!demo && <button onClick={logout}>Sign out</button>}
       </header>
       <main>
+        {data&&<Desk token={token} role={data.role}/>}
         {demo && (
           <p className="print:hidden">
             Local demo · Fictional records · Resets on restart · Zero tax for

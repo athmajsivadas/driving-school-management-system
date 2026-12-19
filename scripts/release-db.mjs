@@ -36,6 +36,7 @@ const steps = [
   ["20261219200006_supersede", "to_regprocedure('firstgear_private.clear_vehicle_notice()')"],
   ["20261219200008_interruptions", "to_regclass('firstgear_private.interruptions')"],
   ["20261219200009_pickup", "(select 1 from information_schema.columns where table_name='students' and column_name='pickup_minutes')"],
+  ["20261219200010_classes", "to_regclass('firstgear_private.rooms')"],
 ];
 
 const preflight = `

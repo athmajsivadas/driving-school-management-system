@@ -112,7 +112,7 @@ export async function schedule(
     if (
       b.status !== "confirmed" ||
       !b.ended ||
-      !["practical", "trial", "extra"].includes(b.kind)
+      !["practical", "trial", "extra","theory","simulator"].includes(b.kind)
     )
       throw new Issue(
         409,
@@ -185,6 +185,7 @@ export async function schedule(
         )
       ).rows[0]
     : null;
+  if (prior?.room_id) throw forbidden();
   if (id && !prior)
     throw new Issue(409, "NOT_ACTIVE", "Lesson is no longer active.");
   // Trial lessons belong to an enquiry and can be cancelled before the learner has an enrollment.
