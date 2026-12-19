@@ -252,3 +252,21 @@ test("owner report reconciles raw bills, receipts, fleet, teaching, enquiries an
  }
  }finally{await db.close()}
 });
+
+import {deskRequest,sharedRequest} from "../src/features/finance/desk-http";
+test("HTTP desk rejects forged role and unrelated account, public snapshot requires exact capability",async()=>{
+ const {db,other}=await setup();
+ try{
+ const tx:typeof import("../src/lib/db").transaction=work=>db.transaction(t=>work((s,p)=>t.query(s,p)));
+ const req=(body:string)=>new Request("https://example.invalid/api/desk",{method:"POST",body});
+ const payload=JSON.stringify({action:"read",role:"admin",actor:demoId});
+ assert.equal((await deskRequest(req(payload),async()=>other,tx)).status,403);
+ assert.equal((await deskRequest(req(payload),async()=>demoId,tx)).status,200);
+ assert.equal((await deskRequest(req(payload),async()=>{throw Error()},tx)).status,401);
+ const share=await deskRequest(req(JSON.stringify({action:"share",from:"2026-01-01",to:"2026-01-01",hours:1})),async()=>demoId,tx);
+ const token=(await share.json()).link.split("#")[1];
+ assert.equal((await sharedRequest(req(other),tx)).status,404);
+ assert.equal((await sharedRequest(req("0".repeat(64)),tx)).status,404);
+ assert.equal((await sharedRequest(req(token),tx)).status,200);
+ }finally{await db.close()}
+});
