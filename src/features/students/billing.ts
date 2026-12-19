@@ -1,3 +1,4 @@
+import { extraOffers } from "../finance/database";
 import type { Query } from "../../lib/db";
 import { totals, type Invoice } from "../finance/ledger";
 
@@ -25,5 +26,15 @@ export async function billingSummary(
     paidPaise += balance.paidPaise;
     outstandingPaise += balance.outstandingPaise;
   }
-  return { paidPaise, outstandingPaise, invoiceCount: rows.length };
+  // Use the desk's eligibility and invoice checks, scoped to this authorized profile.
+  const warnings: {label:string;reason:string;invoiceId?:string}[] = [];
+  const offers = await extraOffers(q, warnings, {actor,studentId});
+  const extraTraining = [
+    ...offers.map(o => o.label + " — ask reception for an extra lesson quote."),
+    ...warnings.map(w => w.label + " — " + (w.invoiceId
+      ? "Extra invoice pending. Full payment unlocks one lesson."
+      : w.reason)),
+  ];
+  return { paidPaise, outstandingPaise, invoiceCount: rows.length,
+    ...(extraTraining.length ? {extraTraining} : {}) };
 }

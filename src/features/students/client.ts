@@ -71,6 +71,7 @@ export type Profile = {
   notifications: string[];
   payments: {
     invoiceCount?: number;
+    extraTraining?: string[];
     outstandingPaise: number;
     paidPaise: number;
   } | null;

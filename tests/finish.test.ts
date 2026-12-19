@@ -41,6 +41,7 @@ test("resaving a licence keeps delivered reminder IDs and rejects unrelated call
   }
 });
 
+import { billingSummary } from "../src/features/students/billing";
 import { extraOffers } from "../src/features/finance/database";
 test("closed courses require a failed RTO test before an extra quote", async () => {
   const db = await fixture();
@@ -58,6 +59,23 @@ test("closed courses require a failed RTO test before an extra quote", async () 
     const studentId = (
       await db.query<{ student_id: string }>("select student_id from licences")
     ).rows[0].student_id;
+    const learner=crypto.randomUUID(),other=crypto.randomUUID();
+    await db.query("insert into profiles values ($1,'Learner','learner'),($2,'Other','learner')",[learner,other]);
+    await db.query("update students set profile_id=$1,status='completed' where id=$2",[learner,studentId]);
+    const read=(actor:string)=>db.transaction(tx=>billingSummary((s,p)=>tx.query(s,p),actor,studentId));
+    assert.equal((await read(other)).extraTraining,undefined);
+    assert.match((await read(learner)).extraTraining![0],/quote/);
+    const enrollmentId=(await offers())[0].id;
+    const write=(a:"extras"|"payments",body:object,target:string|null=null)=>
+      db.transaction(tx=>execute((s,p)=>tx.query(s,p),{role:"admin",id:demoId},a,target,body,crypto.randomUUID())) as Promise<any>;
+    const order={enrollmentId,confirmed:true,amountPaise:45000};
+    const {invoiceId}=await write("extras",order);
+    await assert.rejects(write("extras",order),/INVALID_INPUT/);
+    await write("payments",{method:"upi",amountPaise:10000},invoiceId);
+    assert.match((await read(learner)).extraTraining![0],/pending/);
+    await write("payments",{method:"upi",amountPaise:35000},invoiceId);
+    assert.equal((await read(learner)).extraTraining,undefined);
+    assert.equal((await db.query("select 1 from enrollments e join students s on s.id=e.student_id join lesson_credits c on c.enrollment_id=e.id where e.id=$1 and e.status='active' and s.status='active' and c.state='available'",[enrollmentId])).rows.length,1);
     await db.exec("update licences set issued_on='2024-01-01'");
     const renew = (issuedOn: string) =>
       db.query("select school_action($1,'licence',$2,$3)", [

@@ -110,6 +110,7 @@ insert into lesson_credits(enrollment_id) select id from enrollments cross join 
     assert(later.some((s) => Date.parse(s.startsAt) > time));
     console.log("11 conflicts, later alternative available");
     await clients[1].query("reset role");
+    await raceExtras(clients.slice(0, 2), ids[loser].id);
     await clients[0].query("begin");
     await clients[0].query("lock table bookings in exclusive mode");
     const started=performance.now();
@@ -127,3 +128,42 @@ insert into lesson_credits(enrollment_id) select id from enrollments cross join 
   console.error(e.code || e.name);
   process.exitCode = 1;
 });
+
+// Run the actual billing service on two independent local connections.
+async function raceExtras(pair, enrollmentId) {
+  require("tsx/cjs");
+  const { execute } = require("../src/features/finance/database.ts");
+  const actor = {id:crypto.randomUUID(), role:"admin"};
+  const [db] = pair;
+  await db.query("insert into profiles values ($1,'Office','admin')",[actor.id]);
+  await db.query("update enrollments set status='completed' where id=$1",[enrollmentId]);
+  await db.query("update lesson_credits set state='consumed' where enrollment_id=$1",[enrollmentId]);
+  await db.query("insert into extra_lesson_price(price_paise,tax_bps,updated_by) values(45000,0,$1)",[actor.id]);
+  await db.query(`with l as (
+    insert into licences(student_id,stage) select student_id,'Further training' from enrollments where id=$1 returning *
+  ), b as (
+    insert into bookings(student_id,vehicle_id,starts_at,ends_at,kind,status)
+    select l.student_id,v.id,now()-interval '1 hour',now(),'rto','completed' from l cross join vehicles v limit 1 returning id
+  ) insert into rto_tests(licence_id,booking_id,attempt_number,result,decided_at)
+    select l.id,b.id,1,'fail',now() from l,b`,[enrollmentId]);
+  async function compete(action, target, body, error) {
+    const results = await Promise.allSettled(pair.map(async c=>{
+      await c.query("begin");
+      try {
+        const value=await execute((s,p)=>c.query(s,p),actor,action,target,body,crypto.randomUUID());
+        await c.query("commit");
+        return value;
+      } catch(e) {
+        await c.query("rollback");
+        throw e;
+      }
+    }));
+    assert.deepEqual(results.filter(r=>r.status==="rejected").map(r=>r.reason.message),[error]);
+    return results.find(r=>r.status==="fulfilled").value;
+  }
+  const {invoiceId}=await compete("extras",null,{enrollmentId,amountPaise:45000,confirmed:true},"INVALID_INPUT");
+  await compete("payments",invoiceId,{method:"cash",amountPaise:45000},"OVERPAYMENT");
+  assert.equal((await db.query("select id from lesson_credits where extra_invoice_id=$1",[invoiceId])).rowCount,1);
+  assert.equal((await db.query("select id from payments where invoice_id=$1",[invoiceId])).rowCount,1);
+  console.log("Concurrent post-course extras: one invoice, one payment, one credit");
+}

@@ -214,8 +214,12 @@ export function Timeline({
               Book follow-up training - {e.terms.name}
             </button>
           )}
-          {!p.enrollments.some(e => e.status === "active" && e.availableCredits > 0) &&
-            <p>Ask the office for an extra lesson quote. Full payment adds the booking credit.</p>}
+          {p.payments?.extraTraining?.map((message, i) => (
+            <p key={i}>{message}</p>
+          ))}
+          {!p.payments?.extraTraining?.length &&
+            !p.enrollments.some(e => e.status === "active" && e.availableCredits > 0) &&
+            <p>Contact reception to check training eligibility and billing.</p>}
         </div>
       )}
       {staff && l && t && (!next || next.result === "fail") && (

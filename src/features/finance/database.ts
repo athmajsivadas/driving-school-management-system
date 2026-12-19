@@ -9,7 +9,7 @@ import type { Session, Action } from "./api.server";
 import { service } from "../instructors/service.server";
 
 // Find learners eligible for an additional paid lesson and calculate the current quote.
-export async function extraOffers(q: Query, warnings?: {label:string;reason:string;invoiceId?:string}[]) {
+export async function extraOffers(q: Query, warnings?: {label:string;reason:string;invoiceId?:string}[], learner?: {actor:string;studentId:string}) {
   const { rows } = queries(q);
   const offers = await rows(`select e.id,s.name||' · '||c.name label,e.terms,
     (select i.id from firstgear_private.bills i where i.correction is null and i.enrollment_id=e.id and i.is_extra
@@ -18,14 +18,18 @@ export async function extraOffers(q: Query, warnings?: {label:string;reason:stri
     (select tax_bps from extra_lesson_price) as extra_tax,
     coalesce((select price_paise from extra_lesson_price),nullif(current_setting('school.extra_paise',true),'')::int,$1::int) price
     from enrollments e join students s on s.id=e.student_id join courses c on c.id=e.course_id
-    where ((e.status='active' and s.status='active') or
+    where ($2::uuid is null or (s.id=$2 and exists (
+      select 1 from profiles a where a.id=$3 and
+        (a.role in ('admin','staff') or (a.role='learner' and s.profile_id=a.id))
+    )))
+    and ((e.status='active' and s.status='active') or
       (e.status='completed' and s.status in ('completed','active') and exists (
        select 1 from licences l join rto_tests r on r.licence_id=l.id
        where l.student_id=e.student_id and r.result='fail' and r.decided_at>=e.created_at
        and not exists(select from licences l2 join rto_tests t on l2.id=t.licence_id
         where l2.student_id=l.student_id and t.attempt_number>r.attempt_number))))
     and not exists(select 1 from lesson_credits where enrollment_id=e.id and state='available')
-`, demo ? '45000' : null);
+`, demo ? '45000' : null, learner?.studentId ?? null, learner?.actor ?? null);
   return offers.flatMap(({id,label,terms,price,extra_tax,pending}) => {
     if(pending){
       warnings?.push({label,reason:"Settle the existing extra lesson invoice first.",invoiceId:pending});

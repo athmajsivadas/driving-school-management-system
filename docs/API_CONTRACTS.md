@@ -113,3 +113,5 @@ POST /api/desk takes a verified bearer session and JSON with action. Role and ac
 POST /api/shared accepts the fragment token as plain text. Success returns from, to and summary. Unknown, revoked, expired and over-limit tokens return 404. Responses are private and uncached. The shared page uses a fragment to keep the token out of URL request logs.
 
 The operations API adds vehicleImpact for staff and owner, reviewed booking IDs on vehicles, and owner-only interruption with incidentId, bookingId, minutes, decision and optional start. The existing payments endpoint keeps its replay key requirement. Intake accepts optional pickupMinutes. The student payments summary permits linked guardians. Practical live scheduling and watches use SQL, trials and completion use the server scheduler.
+
+The learner profile payment summary may include extraTraining messages scoped to the selected learner. Quotes and pending invoices use the same eligibility query as reception. Full settlement reactivates the original enrollment and supplies one available credit.
