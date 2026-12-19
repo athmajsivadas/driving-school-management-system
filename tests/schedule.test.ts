@@ -73,3 +73,16 @@ test("both planners exclude expired, incomplete and due vehicles and recheck on 
   assert.equal((await db.query("select * from bookings")).rows.length,0);
  }finally{await db.close()}
 });
+
+import { bookingIntent } from "../src/features/bookings/retry";
+test("lost response retries keep their key until success or a changed intent",()=>{
+ const intent=bookingIntent();
+ const first=intent.start("bookings",{slot:1});
+ assert.equal(intent.start("bookings",{slot:1}),first);
+ const other=intent.start("bookings",{slot:2});
+ assert.notEqual(other,first);
+ intent.finish(first);
+ assert.equal(intent.start("bookings",{slot:2}),other);
+ intent.finish(other);
+ assert.notEqual(intent.start("bookings",{slot:2}),other);
+});

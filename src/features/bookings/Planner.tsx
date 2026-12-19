@@ -1,4 +1,5 @@
 "use client";
+import { bookingIntent } from "./retry";
 import { useInstructorFilter } from "./InstructorFilter";
 import { useState, useEffect } from "react";
 
@@ -55,13 +56,15 @@ export default function Planner({ token }: { token: string }) {
   const [missed, miss] = useState("");
   const [start, pick] = useState("");
   const enrollment = data?.enrollments.find((e) => e.id === id);
+  const [intent] = useState(bookingIntent);
   async function call(path: string, body?: object) {
+    const key=body?intent.start(path,body):"";
     const r = await fetch("/api/" + path, {
       headers: {
         Authorization: "Bearer " + token,
         ...(body
           ? {
-              "Idempotency-Key": crypto.randomUUID(),
+              "Idempotency-Key": key,
               "Content-Type": "application/json",
             }
           : {}),
@@ -70,6 +73,7 @@ export default function Planner({ token }: { token: string }) {
     });
     const json = await r.json();
     if (!r.ok) throw Error(json.error.message);
+    if(body) intent.finish(key);
     return json.data;
   }
   useEffect(() => {
