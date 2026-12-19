@@ -1,17 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
-import { createClient } from "@supabase/supabase-js";
-import {
-  Gauge,
-  CalendarDays,
-  ArrowRight,
-  Clock3,
-  CarFront,
-  LogOut,
-} from "lucide-react";
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const auth = url && key ? createClient(url, key).auth : null;
+
+import { CalendarDays, ArrowRight, Clock3, CarFront } from "lucide-react";
 const day = (n: number) =>
   new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10);
 const pretty = (s: string, opts: Intl.DateTimeFormatOptions) =>
@@ -46,8 +36,7 @@ type Schedule = {
   }[];
   lessons: Lesson[];
 };
-export default function Planner({ demo }: { demo: boolean }) {
-  const [token, setToken] = useState(demo ? "demo" : "");
+export default function Planner({ token }: { token: string }) {
   const [data, setData] = useState<Schedule>();
   const [date, setDate] = useState(day(1));
   const [id, select] = useState("");
@@ -59,18 +48,6 @@ export default function Planner({ demo }: { demo: boolean }) {
   const [rev, bump] = useState(0);
   const [start, pick] = useState("");
   const enrollment = data?.enrollments.find((e) => e.id === id);
-  useEffect(() => {
-    if (demo || !auth) return;
-    const { data } = auth.onAuthStateChange((_, s) => {
-      setToken(s?.access_token ?? "");
-      if (!s) {
-        setData(undefined);
-        select("");
-        move(undefined);
-      }
-    });
-    return () => data.subscription.unsubscribe();
-  }, [demo]);
   async function call(path: string, body?: object) {
     const r = await fetch("/api/" + path, {
       headers: {
@@ -160,20 +137,6 @@ export default function Planner({ demo }: { demo: boolean }) {
   const times = [...new Set(slots?.map((s) => s.startsAt))];
   return (
     <>
-      <header>
-        <strong>
-          <Gauge color="#fb923c" />
-          FirstGear
-        </strong>
-        <span>
-          {demo ? "Local demo · Fictional data" : data?.profile.display_name}
-        </span>
-        {token && !demo && (
-          <button aria-label="Sign out" onClick={() => auth?.signOut()}>
-            <LogOut size={16} />
-          </button>
-        )}
-      </header>
       <main>
         <small>FIRSTGEAR / PUNE</small>
         <h1>Lesson planner</h1>
@@ -182,42 +145,7 @@ export default function Planner({ demo }: { demo: boolean }) {
             {message} <button onClick={() => tell("")}>Dismiss</button>
           </aside>
         )}
-        {!token ? (
-          <section>
-            <h2>School sign-in</h2>
-            {!auth ? (
-              <p>Configure Supabase or start the local demo. See README.</p>
-            ) : (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  const { error } = await auth.signInWithPassword({
-                    email: String(f.get("email")),
-                    password: String(f.get("password")),
-                  });
-                  tell(error?.message ?? "");
-                }}
-              >
-                <input
-                  name="email"
-                  aria-label="Email"
-                  placeholder="Email"
-                  type="email"
-                  required
-                />
-                <input
-                  name="password"
-                  aria-label="Password"
-                  placeholder="Password"
-                  type="password"
-                  required
-                />
-                <button className="primary">Sign in</button>
-              </form>
-            )}
-          </section>
-        ) : !data ? (
+        {!data ? (
           <p>Loading schedule…</p>
         ) : (
           <div className="columns">

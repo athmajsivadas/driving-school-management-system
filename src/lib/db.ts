@@ -8,6 +8,10 @@ export async function fixture() {
   const db = new PGlite();
   for (const path of ["migrations/001_core", "migrations/002_schedule", "seed"])
     await db.exec(readFileSync("supabase/" + path + ".sql", "utf8"));
+  await db.exec(
+    "create role anon; create role authenticated; create schema auth; create function auth.uid() returns uuid language sql as $$ select current_setting('request.jwt.claim.sub',true)::uuid $$;",
+  );
+  await db.exec(readFileSync("supabase/migrations/004_dashboard.sql", "utf8"));
   return db;
 }
 const state = globalThis as typeof globalThis & {
