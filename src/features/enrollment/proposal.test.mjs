@@ -1,0 +1,126 @@
+// Isolated test only. No live credentials, booking service or Supabase project.
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const db = new PGlite();
+const sql = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
+const [before, after] = sql("./proposal.sql").split("-- Second phase");
+await db.exec(
+  `
+create role anon;create role authenticated;create role service_role bypassrls;
+create table profiles(id uuid primary key,role text);
+` +
+    before +
+    `
+create table instructors(id uuid,profile_id uuid);
+create table bookings(id uuid primary key default gen_random_uuid(),student_id uuid,enrollment_id uuid,instructor_id uuid,vehicle_id uuid,kind text,status text, starts_at timestamptz,ends_at timestamptz);
+create table lesson_credits(enrollment_id uuid,state text,source text);
+create table notifications(recipient_id uuid,event_key text,due_at timestamptz,message text);
+create table request_log(actor_id uuid,request_key text,payload_hash text,response jsonb,primary key(actor_id,request_key));
+create function reserve_rto(uuid,uuid,uuid,timestamptz,timestamptz) returns uuid language sql as 'insert into bookings(student_id,vehicle_id,starts_at,ends_at,kind,status) values($2,$3,$4,$5,''rto'',''confirmed'') returning id';
+-- Second phase` +
+    after +
+    sql("../examinations/proposal.sql"),
+);
+const uuid = () => crypto.randomUUID();
+const staff = uuid(),
+  guardian = uuid(),
+  learner = uuid(),
+  vehicleId = uuid();
+const run = async (s, args = []) => (await db.query(s, args)).rows[0];
+await run(
+  "insert into profiles values($1,'staff'),($2,'guardian'),($3,'learner')",
+  [staff, guardian, learner],
+);
+const call = async (op, body = {}, actor = staff, key = uuid()) =>
+  (
+    await run("select school_action($1,$2,$3,$4) as data", [
+      actor,
+      op,
+      JSON.stringify(body),
+      key,
+    ])
+  ).data;
+const courseId = (await call("directory")).courses.find(
+  (x) => x.name === "Car + Licence",
+).id;
+const { studentId, enquiryId } = await call("enquiry", {
+  source: "Phone",
+  vehicle: "car",
+  courseId,
+  contact: {
+    name: "Demo learner",
+    phone: "0000000000",
+    hasLL: false,
+    hasDL: false,
+  },
+  status: "New",
+});
+const body = { enquiryId, courseId },
+  key = uuid();
+const receipt = await call("enroll", body, staff, key);
+assert.equal(receipt.availableCredits, 20);
+assert.deepEqual(await call("enroll", body, staff, key), receipt);
+await assert.rejects(
+  call("enroll", { ...body, quantity: 2 }, staff, key),
+  /CONFLICT/,
+);
+await assert.rejects(call("enroll", body), /CONFLICT/);
+await run("update courses set price_paise=999 where id=$1", [courseId]);
+await run("update students set profile_id=$1 where id=$2", [
+  learner,
+  studentId,
+]);
+const profile = await call("profile", { studentId }, learner);
+assert.equal(profile.enrollments[0].price_paise, 1050000);
+assert.equal(profile.enrollments[0].availableCredits, 20);
+await assert.rejects(call("progress", { studentId }, guardian), /DENIED/);
+await run("insert into guardian_links(guardian_id,student_id) values($1,$2)", [
+  guardian,
+  studentId,
+]);
+assert.equal((await call("progress", { studentId }, guardian)).total, 20);
+await assert.rejects(call("profile", { studentId }, guardian), /DENIED/);
+await assert.rejects(call("directory", {}, learner), /DENIED/);
+const quiz = await call("start", { studentId }, learner);
+assert.equal(quiz.items.length, 10);
+assert.ok(!JSON.stringify(quiz).includes("correct"));
+const answers = Object.fromEntries(quiz.items.map((q) => [q.id, 1]));
+const result = await call(
+  "submit",
+  { studentId, id: quiz.id, answers },
+  learner,
+);
+assert.equal(
+  result.score,
+  result.review.filter((x) => x.correct_choice === 1).length,
+);
+assert.equal((await call("attempts", { studentId }, learner)).length, 1);
+await assert.rejects(
+  call("submit", { studentId, id: quiz.id, answers }, learner),
+  /CONFLICT/,
+);
+const { licenceId } = await call("licence", {
+  studentId,
+  stage: "Issued",
+  issuedOn: new Date().toISOString().slice(0, 10),
+});
+const slot = (d) => ({
+  licenceId,
+  vehicleId,
+  startsAt: new Date(Date.now() + 86400000 * d).toISOString(),
+  endsAt: new Date(Date.now() + 86400000 * d + 3600000).toISOString(),
+});
+await assert.rejects(call("rto", slot(15)), /TEST_TOO_EARLY/);
+await assert.rejects(call("rto", slot(35)), /VEHICLE_UNAVAILABLE/);
+await run(
+  "insert into bookings(student_id,vehicle_id,status,kind) values($1,$2,'completed','practical')",
+  [studentId, vehicleId],
+);
+const test = await call("rto", slot(35));
+await assert.rejects(call("rto", slot(36)), /CONFLICT/);
+await run("update bookings set ends_at=now() where id=$1", [test.bookingId]);
+await call("result", { studentId, id: test.testId, result: "fail" });
+await assert.rejects(call("rto", slot(40)), /CONFLICT/);
+await db.close();
+console.log("Postgres proposal checks passed");
