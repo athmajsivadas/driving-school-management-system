@@ -56,3 +56,9 @@ Two clients see the same slot. Revalidate on submission. The second request rece
 ```
 
 Use 401 for missing authentication, 403 for denied access, 404 for missing records, 409 for conflicts and 422 for invalid inputs or eligibility. Other shared codes include NO_CREDITS, VEHICLE_UNAVAILABLE and TEST_TOO_EARLY. Never return raw database errors.
+
+## Release changes
+
+- POST /api/operations/extras requires an admin or staff session and Idempotency-Key. Send enrollmentId, confirmed=true and the quoted amountPaise including tax from GET /api/operations offers. The server rechecks availability and price before returning invoiceId. Record receipts through the existing payment route. The last receipt grants one practical credit.
+- POST /api/bookings/{id}/cancel with kind set to trial and Idempotency-Key lets staff cancel a future trial. The original enquiry can be scheduled again. There is no credit charge.
+- Car availability includes travel for recorded pickups. The returned startsAt remains the lesson time. Configure the optional reminder webhook as described in README.

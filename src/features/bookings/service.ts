@@ -178,6 +178,18 @@ export async function schedule(
     : null;
   if (id && !prior)
     throw new Issue(409, "NOT_ACTIVE", "Lesson is no longer active.");
+  if (action === "cancel" && prior?.kind === "trial") {
+    if (!staff) throw forbidden();
+    if (+new Date(prior.starts_at) <= Date.now())
+      throw new Issue(409, "STARTED", "This trial has started.");
+    await q("update bookings set status='cancelled' where id=$1", [id]);
+    await q("delete from notifications where event_key=$1", ["lesson:" + id]);
+    await q(
+      "update enquiries set status='Contacted' where student_id=$1 and course_id=$2 and trial and status='Trial Scheduled' and converted_at is null",
+      [prior.student_id,prior.trial_course_id],
+    );
+    return save({status:"cancelled",creditConsumed:false});
+  }
   const request = trial
     ? z
         .object({
@@ -250,11 +262,12 @@ export async function schedule(
       `with times as (select t a,t+$2::int*interval '1 minute' b from generate_series($1::date+time '06:00',$1::date+time '20:00', interval '15 minutes') localtime_series(x) cross join lateral (select x at time zone 'Asia/Kolkata' t) tz)
  select a as "startsAt",b as "endsAt",i.id as "instructorId",v.id as "vehicleId",i.name instructor,v.registration vehicle
  from times cross join instructors i cross join vehicles v
- where a>now() and b<= (($1::date+time '20:00') at time zone 'Asia/Kolkata')
+ cross join (select pickup_buffer($4::uuid,$3::text) as travel) pickup
+ where a-travel>now() and ((a at time zone 'Asia/Kolkata')::time - time '06:00')>=travel and b<= (($1::date+time '20:00') at time zone 'Asia/Kolkata')
  and v.status='available' and v.vehicle_type=$3 and $3=any(i.qualifications)
- and exists(select 1 from shifts where instructor_id=i.id and starts_at<=a and ends_at>=b)
- and not exists(select 1 from leaves where instructor_id=i.id and starts_at<b and ends_at>a)
- and not exists(select 1 from bookings where status='confirmed' and starts_at<b and ends_at>a and (vehicle_id=v.id or instructor_id=i.id or student_id=$4))
+ and exists(select 1 from shifts where instructor_id=i.id and starts_at<=a-travel and ends_at>=b)
+ and not exists(select 1 from leaves where instructor_id=i.id and starts_at<b and ends_at>a-travel)
+ and not exists(select 1 from bookings where status='confirmed' and occupied_from<b and ends_at>a-travel and (vehicle_id=v.id or instructor_id=i.id or student_id=$4))
  order by a,i.name,v.registration`,
       [day, e.duration_minutes, e.vehicle_type, e.student_id],
     )

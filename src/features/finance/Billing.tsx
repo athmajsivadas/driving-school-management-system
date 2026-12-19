@@ -2,7 +2,7 @@
 import {useState} from 'react'
 import {Input,Submit,panel,str,field,button,type Send} from './Controls'
 import {money,totals,paise,validatePayment,type Invoice} from './ledger'
-export function Billing({invoices,send,enrollments}:{invoices:Invoice[];send:Send;enrollments:{id:string;label:string}[]}){
+export function Billing({invoices,send,enrollments,offers}:{offers:{id:string;label:string;amountPaise:number}[];invoices:Invoice[];send:Send;enrollments:{id:string;label:string}[]}){
  const [filter,set]=useState('All'),[selected,choose]=useState('')
  const list=invoices.filter(i=>{
  const t=totals(i)
@@ -15,7 +15,12 @@ export function Billing({invoices,send,enrollments}:{invoices:Invoice[];send:Sen
  <h1 className="text-2xl font-semibold">Billing</h1>
  {enrollments.length>0&&<Submit label="Generate invoice" run={(f,k)=>send('invoices',{enrollmentId:str(f,'enrollmentId')},k)}>
  <label>Enrollment<select className={field} name="enrollmentId">{enrollments.map(e=><option key={e.id} value={e.id}>{e.label}</option>)}</select></label></Submit>}
- <select aria-label="Payment status" className={field} onChange={e=>set(e.target.value)}>{['All','Paid','Partial','Unpaid'].map(f=><option key={f}>{f}</option>)}</select>
+ {offers.length>0&&<Submit label="Invoice extra lesson" confirm="Has the learner agreed to the displayed total? One credit will be added after full payment." run={(f,k)=>{
+ const enrollmentId=str(f,'extra')
+ const offer=offers.find(o=>o.id===enrollmentId)!
+ return send('extras',{enrollmentId,confirmed:true,amountPaise:offer.amountPaise},k)}}>
+ <label>Extra lesson including tax<select required className={field} name="extra" defaultValue=""><option value="">Choose learner</option>{offers.map(o=><option key={o.id} value={o.id}>{o.label} · {money(o.amountPaise)}</option>)}</select></label></Submit>}
+ <select aria-label="Payment status"  className={field} onChange={e=>set(e.target.value)}>{['All','Paid','Partial','Unpaid'].map(f=><option key={f}>{f}</option>)}</select>
  {list.map(i=><button className="block min-h-11 text-left" key={i.id} onClick={()=>choose(i.id)}>{i.number} · {i.student} · {money(totals(i).outstandingPaise)} due</button>)}</div>
  {!invoice?<p>No matching invoices.</p>:<article className={panel} key={invoice.id}>
  <h2 className="text-xl font-semibold">{invoice.school} · Invoice {invoice.number}</h2>

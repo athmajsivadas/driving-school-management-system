@@ -1,4 +1,5 @@
 'use client'
+import { numeric } from "../../lib/numeric";
 import {useRef,useState,type ReactNode} from 'react'
 import {Check,LoaderCircle} from 'lucide-react'
 export const panel='rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4'
@@ -25,6 +26,6 @@ export function Submit({children,label,run,confirm}:{children:ReactNode;label:st
 export function Input({name,label,type='text',value,options,optional=false}:{name:string;label:string;type?:string;value?:string|number;options?:string[];optional?:boolean}){
  return <label className="block text-sm font-medium text-slate-700">{label}
  {options?<select name={name} className={field} defaultValue={value}>{options.map(o=><option key={o}>{o}</option>)}</select>:
- <input name={name} required={!optional} className={field} type={type} min={type==='number'?0:undefined} defaultValue={value}/>}</label>
+ <input name={name} required={!optional} className={field} {...(type==='tel'?numeric("phone"):type==='number'?numeric("integer",name==="serviceDueKm"?1:0,name==="experienceYears"?80:2147483647):name==="litres"?numeric("litres",0.001):["amount","cost"].includes(name)?numeric("money",0.01,21474836.47):{type})} defaultValue={value}/>}</label>
 }
 export const str=(f:FormData,k:string)=>String(f.get(k)??'').trim()

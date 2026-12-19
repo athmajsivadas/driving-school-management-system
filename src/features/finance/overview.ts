@@ -1,6 +1,6 @@
 import type { Query } from "../../lib/db";
 import type { Session } from "./api.server";
-import { queries } from "./database";
+import { extraOffers, queries } from "./database";
 import { currentStatus, day } from "../instructors/resources";
 import { alerts } from "../maintenance/fleet";
 import type { Metrics } from "../analytics/report";
@@ -18,8 +18,9 @@ export async function overview(q: Query, actor: Session) {
       : null;
   const billing = async () => ({
     invoices: await invoices(),
+    offers: await extraOffers(q),
     enrollments: await rows<{ id: string; label: string }>(
-      `select e.id,s.name||' · '||c.name label from enrollments e join students s on s.id=e.student_id join courses c on c.id=e.course_id where not exists(select 1 from invoices where enrollment_id=e.id)`,
+      `select e.id,s.name||' · '||c.name label from enrollments e join students s on s.id=e.student_id join courses c on c.id=e.course_id where not exists(select 1 from invoices where enrollment_id=e.id and not is_extra)`,
     ),
   });
   if (actor.role === "staff")
@@ -62,7 +63,7 @@ export async function overview(q: Query, actor: Session) {
   const accounts = await billing();
   // Include RTO blocks in vehicle availability without counting them as lessons.
   const reservations = await rows<{vehicleId:string;startsAt:string;endsAt:string;releasedAt:null}>(
-    `select vehicle_id "vehicleId",starts_at "startsAt",ends_at "endsAt",null "releasedAt"
+    `select vehicle_id "vehicleId",occupied_from "startsAt",ends_at "endsAt",null "releasedAt"
      from bookings where status='confirmed' and ends_at>now()`
   );
   const incidents = await rows("select * from breakdowns");

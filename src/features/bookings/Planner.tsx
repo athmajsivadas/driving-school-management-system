@@ -19,7 +19,7 @@ type Slot = {
 };
 type Lesson = {
   id: string;
-  enrollment_id: string;
+  enrollment_id: string | null;
   name: string;
   instructor: string;
   registration: string;
@@ -104,7 +104,7 @@ export default function Planner({ token }: { token: string }) {
     if (
       old &&
       !confirm(
-        (Date.parse(old.starts_at) - Date.now() < 10800000
+        (old.enrollment_id && Date.parse(old.starts_at) - Date.now() < 10800000
           ? "Late change. This consumes the original credit. "
           : "") + (cancel ? "Cancel lesson?" : "Move lesson?"),
       )
@@ -118,7 +118,11 @@ export default function Planner({ token }: { token: string }) {
           : moving
             ? "bookings/" + moving.id + "/move"
             : "bookings",
-        cancel ? {} : { ...choice, enrollmentId: id },
+        cancel
+          ? cancel.enrollment_id
+            ? {}
+            : { kind: "trial" }
+          : { ...choice, enrollmentId: id },
       );
       tell(
         cancel
@@ -276,12 +280,20 @@ export default function Planner({ token }: { token: string }) {
                     {l.instructor} · {l.registration}
                   </p>
                   {!l.enrollment_id ? (
-                    <p>Trial lesson</p>
+                    <div className="actions">
+                      <p>Trial lesson</p>
+                      {["admin", "staff"].includes(data.profile.role) && (
+                        <button disabled={busy} onClick={() => submit(l)}>
+                          Cancel trial
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <div className="actions">
                       <button
                         disabled={busy}
                         onClick={() => {
+                          if (!l.enrollment_id) return;
                           move(l);
                           select(l.enrollment_id);
                           window.scrollTo(0, 0);

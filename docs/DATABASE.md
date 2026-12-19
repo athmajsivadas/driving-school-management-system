@@ -4,7 +4,7 @@ Use UUID primary keys, snake_case columns, explicit foreign keys and created_at 
 
 ## Applied schema and integration order
 
-Migrations 001 through 004 establish the planner and authenticated dashboard. Apply 005_operations, 006_learning, 007_quizzes 008_reservations, 009_fleet and 010_notices together. Vehicle capacity is keyed by vehicle and IST service day. Driving intervals reference a completed booking and linked driver profile. Only administrators record capacity, driving and payroll settlement. The authenticated firstgear_notices() function returns up to ten due messages for auth.uid() and excludes expired licence reminders. Keep fictional seeds out of production. The table lists below describe the broader target design.
+Migrations 001 through 004 establish the planner and authenticated dashboard. Apply 005_operations, 006_learning, 007_quizzes 008_reservations, 009_fleet, 010_notices, 011_extras and 012_pickups together. Vehicle capacity is keyed by vehicle and IST service day. Driving intervals reference a completed booking and linked driver profile. Only administrators record capacity, driving and payroll settlement. The authenticated firstgear_notices() function returns up to ten due messages for auth.uid() and excludes expired licence reminders. Keep fictional seeds out of production. The table lists below describe the broader target design.
 
 The current service serializes contested writes with a share row exclusive lock on bookings. A trial has a trial_course_id and instructor, with no enrollment or lesson credit. An RTO appointment has a vehicle and learner, with no instructor or enrollment. The server-only reserve_rto function runs inside school_action. A completed session stores actual_minutes, feedback and a single payroll rate snapshot keyed by booking_id. An absence has zero minutes. Future breakdown substitutions change only vehicle_id and queue notifications in the same transaction.
 
@@ -37,3 +37,9 @@ The current service serializes contested writes with a share row exclusive lock 
 - notifications(recipient_id, event_key, due_at, sent_at, message), request_log(actor_id, request_key, payload_hash, response). Enforce uniqueness per recipient and event, and per actor and request key.
 
 Test policies with separate users. Index foreign keys and time-based lookups. Apply the [business rules](BUSINESS_RULES.md) inside the database transaction for each contested write.
+
+## Release migrations
+
+Apply 011 and 012 together after 010. The course invoice remains unique per enrollment through a partial index. An extra invoice can grant at most one credit through lesson_credits.extra_invoice_id. Use the server billing transaction for payments. Set school.extra_paise and school.course_tax_bps before selling extras.
+
+Bookings store occupied_from to include travel before the lesson. The trigger uses school.pickup_minutes (default 15) for new car lessons with a pickup address. Existing reservations retain their original start. Both the HTTPS scheduler and reserve_rto check occupied_from. The reminder worker locks a due notification while awaiting webhook acceptance and uses its UUID for deduplication. See README for setup.

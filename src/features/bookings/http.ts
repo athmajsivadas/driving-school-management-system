@@ -30,6 +30,7 @@ export async function route(req: Request) {
     const requestKey = req.headers.get("Idempotency-Key");
     const shared =
       path.endsWith("/complete") ||
+      (path.endsWith("/cancel") && input?.kind === "trial") ||
       (["availability", "bookings"].includes(path) && input?.kind === "trial");
     if (!demo && !shared) {
       const { client } = await verifiedSession(req);

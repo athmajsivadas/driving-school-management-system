@@ -15,6 +15,8 @@ const steps = [
   ],
   ["009_fleet", "to_regclass('public.vehicle_capacity')"],
   ["010_notices", "to_regprocedure('public.firstgear_notices()')"],
+  ["011_extras", "to_regclass('public.course_invoice')"],
+  ["012_pickups", "to_regprocedure('public.pickup_buffer(uuid,text)')"],
 ];
 
 const preflight = `
@@ -40,7 +42,7 @@ begin
      raise exception 'Missing table or RLS on %',t;
    end if;
  end loop;
- foreach f in array array['school_action(uuid,text,jsonb,text)','school_exam(uuid,text,jsonb)','reserve_rto(uuid,uuid,uuid,timestamptz,timestamptz)'] loop
+ foreach f in array array['pickup_buffer(uuid,text)','school_action(uuid,text,jsonb,text)','school_exam(uuid,text,jsonb)','reserve_rto(uuid,uuid,uuid,timestamptz,timestamptz)'] loop
    if to_regprocedure('public.'||f) is null or has_function_privilege('anon',f,'execute') or has_function_privilege('authenticated',f,'execute') then
      raise exception 'Missing or exposed function %',f;
    end if;
@@ -49,6 +51,12 @@ begin
     not has_function_privilege('authenticated','firstgear_notices()','execute') then
    raise exception 'Invalid reminder permissions';
  end if;
+ if not exists(select 1 from pg_trigger where tgrelid='public.bookings'::regclass and tgname='pickup_start' and tgenabled in ('O','A')) then
+   raise exception 'Missing pickup trigger';
+ end if;
+ perform occupied_from from bookings limit 0;
+ perform is_extra from invoices limit 0;
+ perform extra_invoice_id from lesson_credits limit 0;
  perform trial_course_id from bookings limit 0;
  perform hourly_rate_paise from instructors limit 0;
  perform ops from vehicles limit 0;
@@ -77,7 +85,7 @@ if (mode === "sql") {
   process.stdout.write(
     "begin;\n" +
       sql +
-      "\ncommit;\nselect 'FirstGear 010 verified' as result;\n",
+      "\ncommit;\nselect 'FirstGear 012 verified' as result;\n",
   );
 } else if (mode === "apply" || mode === "check") {
   const db = new Client({
@@ -93,7 +101,7 @@ if (mode === "sql") {
     await db.query("begin");
     await db.query(mode === "apply" ? sql : preflight + verify);
     await db.query("commit");
-    console.log("Verified FirstGear through 010.");
+    console.log("Verified FirstGear through 012.");
   } catch (error) {
     await db.query("rollback").catch(() => {});
     console.error(

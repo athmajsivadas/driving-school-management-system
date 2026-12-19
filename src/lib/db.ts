@@ -20,6 +20,8 @@ export async function fixture() {
     "008_reservations",
     "009_fleet",
     "010_notices",
+    "011_extras",
+    "012_pickups",
   ])
     await db.exec(readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
   await db.exec(
