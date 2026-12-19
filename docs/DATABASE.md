@@ -49,3 +49,5 @@ Bookings store occupied_from to include travel before the lesson. The trigger us
 Apply 20261219111739_admissions followed by 20261219115028_rush. The migration adds no pricing or instructor data. extra_lesson_price holds a single admin-approved rate and tax for new quotes. lesson_waitlist stores a learner's preferred start and instructor criteria. Both tables deny direct browser access. The schedule and notices functions scope watches to the authenticated learner.
 
 bookings.instructor_preference records any, specific or woman. Only explicit instructors.ops.womanInstructor flags qualify. Inserting an approved leave runs firstgear_private.cover_leave under the booking lock. It preserves the vehicle and credit on reassignment, releases the credit on a school cancellation and flags lessons already underway for manual review.
+
+Apply 20261219130001_watch_limit.sql after the previous migration. Permit updates to existing watches at capacity without opening an eleventh slot.

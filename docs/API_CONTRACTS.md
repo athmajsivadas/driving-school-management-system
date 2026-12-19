@@ -75,3 +75,5 @@ Use 401 for missing authentication, 403 for denied access, 404 for missing recor
 - POST /api/waitlist requires an Idempotency-Key and the learner's enrollmentId, startsAt with UTC offset, optional preference and instructorId for specific. Send remove=true to stop watching. Up to ten future watches per learner are supported. GET /api/schedule includes watches. GET /api/dashboard shows openings while a qualifying slot and credit are available.
 - POST /api/operations/extraPrice accepts pricePaise from 1 to 20000000 and taxBps from 0 to 10000. Only admins can set the rate. Existing invoices retain their items.
 - A sick or absence report blocks the instructor immediately. Planned leave requires approval. A school cancellation with no valid replacement releases the reserved credit even inside three hours.
+
+A learner may update an existing watch at the ten-watch limit. A new eleventh future watch is rejected.

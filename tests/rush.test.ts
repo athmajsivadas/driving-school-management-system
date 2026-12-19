@@ -79,6 +79,12 @@ test("learner rush preferences, opening alerts, pickup, cover and extra rates", 
       JSON.stringify((await db.query("select firstgear_notices()")).rows),
       /Opening/,
     );
+    for(let i=1;i<=9;i++)
+      await call("waitlist",{...body,startsAt:new Date(time+i*900000).toISOString()});
+    assert.equal((await call("waitlist",{...body,preference:"any"})).watching,true);
+    await assert.rejects(call("waitlist",{...body,startsAt:new Date(time+10*900000).toISOString()}),/INVALID/);
+    for(let i=1;i<=9;i++)
+      await call("waitlist",{...body,startsAt:new Date(time+i*900000).toISOString(),remove:true});
     const first = await call("bookings", body);
     assert.equal(first.availableCredits, 19);
     assert.deepEqual((await call("schedule")).watches, []);

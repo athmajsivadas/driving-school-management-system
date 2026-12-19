@@ -16,6 +16,7 @@ const demoMigrations = [
   "012_pickups",
   "20261219111739_admissions",
   "20261219115028_rush",
+  "20261219130001_watch_limit",
 ];
 
 export async function fixture() {

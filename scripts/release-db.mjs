@@ -22,6 +22,7 @@ const steps = [
     "to_regclass('firstgear_private.document_files')",
   ],
   ["20261219115028_rush", "to_regclass('public.lesson_waitlist')"],
+  ["20261219130001_watch_limit", "to_regclass('public.waitlist_expiry')"],
 ];
 
 const preflight = `
