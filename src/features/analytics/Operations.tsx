@@ -75,7 +75,7 @@ export default function Operations({
         {!demo && <button onClick={logout}>Sign out</button>}
       </header>
       <main>
-        {data&&<Desk token={token} role={data.role}/>}
+        {data&&<Desk token={token} role={data.role} changed={()=>refresh(n=>n+1)}/>}
         {demo && (
           <p className="print:hidden">
             Local demo · Fictional records · Resets on restart · Zero tax for

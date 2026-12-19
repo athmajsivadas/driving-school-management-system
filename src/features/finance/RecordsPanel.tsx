@@ -7,7 +7,7 @@ function download(name:string,rows:string[][]){
  a.href=URL.createObjectURL(new Blob([csv(rows)],{type:"text/csv;charset=utf-8"}));
  a.download=name+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
-export function Desk({token,role}:{token:string;role:string}){
+export function Desk({token,role,changed}:{token:string;role:string;changed:()=>void}){
  const [data,set]=useState<Record<string,Option[]>>({});
  const [message,say]=useState(""),[busy,wait]=useState(false);
  async function run(body:Record<string,unknown>|FormData){
@@ -27,11 +27,12 @@ export function Desk({token,role}:{token:string;role:string}){
  a.download="vehicle-document."+result.media.split("/")[1];a.click();
  }
  set(!(body instanceof FormData)&&body.action==="read"?result:await post({action:"read"}));
+ if(body instanceof FormData||!["read","download"].includes(String(body.action)))changed();
  say(result.link?result.id.slice(0,8)+" / "+location.origin+result.link:"Updated");
  }catch(e){say(e instanceof Error?e.message:"Unable to save")}finally{wait(false)}
  }
  function form(title:string,action:string,fields:Record<string,string>){
- return <form className="my-4 flex flex-wrap gap-3 items-end print:hidden" onSubmit={e=>{e.preventDefault();const payload=new FormData(e.currentTarget);payload.set("action",action);void run(payload.has("file")?payload:Object.fromEntries(payload))}}>
+ return <form className="my-4 flex flex-wrap gap-3 items-end print:hidden" onSubmit={e=>{e.preventDefault();if(["correct","settle","verify","issue","assignFine","attend","revoke"].includes(action)&&!confirm(title+"?"))return;const payload=new FormData(e.currentTarget);payload.set("action",action);void run(payload.has("file")?payload:Object.fromEntries(payload))}}>
  {Object.entries(fields).map(([name,type])=><label key={name} className="grid">{name}
  {type.startsWith("@")||type.includes("|")?<select name={name} required className="border p-2"><option value="">Choose</option>{(type.startsWith("@")?data[type.slice(1)]??[]:type.split("|").map(id=>({id,label:id}))).map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select>:<input className="border p-2" name={name} type={type} required={!["phone","email"].includes(name)}/>}</label>)}
  <button disabled={busy} className="rounded bg-slate-900 p-2 text-white">{title}</button></form>
@@ -44,10 +45,11 @@ export function Desk({token,role}:{token:string;role:string}){
  const lines=(data.payroll??[]).filter(p=>p.month===month&&p.teacher===chosen);
  const total=lines.reduce((sum,p)=>sum+Number(p.pay),0);
  const office=role!=="instructor",owner=role==="admin";
- return <details className="rounded-xl bg-white text-slate-900 p-4 my-3" onToggle={e=>{if(e.currentTarget.open)void run({action:"read"})}}>
+ return <details id="records" className="rounded-xl bg-white text-slate-900 p-4 my-3" onToggle={e=>{if(e.currentTarget.open)void run({action:"read"})}}>
+ <style>{`@media print {body:not([data-statement]) #records {display:none!important}}`}</style>
  <summary className="cursor-pointer font-bold">Classes, vehicle records and finance</summary>
  <p role="status" className="break-all print:hidden">{message}</p>
- {office&&<><h2>Classes (30 minutes, IST)</h2>
+ {office&&<><h2>Classes (30 minutes, IST)</h2><p>Use a theory room for scooter road signs. Sessions use the selected instructor's shift.</p>
  {form("Register resource","room",{name:"text",kind:"theory|simulator"})}
  {form("Allocate session","allocate",{course:"@courses",teacher:"@teachers",room:"@rooms",start:"datetime-local"})}
  {form("Cancel session","cancelClass",{session:"@sessions"})}</>}
