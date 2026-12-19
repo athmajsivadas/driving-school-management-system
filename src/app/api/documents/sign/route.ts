@@ -1,3 +1,4 @@
+import { allowedSize } from "@/features/enrollment/documents";
 import { z } from "zod";
 import { demo, demoId, transaction } from "@/lib/db";
 import { verifiedSession } from "@/features/bookings/http";
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
       file !== null &&
       (typeof file === "string" ||
         file.type !== "image/png" ||
-        file.size > 5242880 ||
+        !allowedSize(file.size) ||
         form.get("consent") !== "yes")
     )
       throw Error("INVALID");

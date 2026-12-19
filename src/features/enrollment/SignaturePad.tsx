@@ -1,4 +1,5 @@
 "use client";
+import { allowedSize } from "./documents";
 import { useRef, type PointerEvent } from "react";
 import { button } from "../students/ui";
 export function SignaturePad({
@@ -51,6 +52,6 @@ export async function signatureFile(canvas: HTMLCanvasElement | null) {
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve),
   );
-  if (!blob) throw Error("Please sign again.");
+  if (!blob || !allowedSize(blob.size)) throw Error("Please sign again.");
   return blob;
 }

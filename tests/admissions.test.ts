@@ -193,3 +193,10 @@ test("age cutoff in Pune and guardian details, reusable proof, single-use phone 
     await db.close();
   }
 });
+
+import { allowedSize } from "../src/features/enrollment/documents";
+test("document and signature payloads reserve multipart headroom",()=>{
+ assert.ok(allowedSize(4194304));
+ assert.ok(!allowedSize(4194305));
+ assert.ok(!allowedSize(0));
+});

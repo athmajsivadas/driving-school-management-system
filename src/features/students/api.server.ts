@@ -1,3 +1,4 @@
+import { allowedSize } from "../enrollment/documents";
 import { completion } from "../training/progress";
 import { z } from "zod";
 import { id } from "./model";
@@ -228,7 +229,7 @@ export function routes(backend: Backend) {
         if (kind === "Signature" && form.get("consent") !== "yes")
           throw Error("INVALID");
         const file = form.get("file");
-        if (!file || typeof file === "string" || file.size > 5 * 1024 * 1024)
+        if (!file || typeof file === "string" || !allowedSize(file.size))
           throw Error("INVALID");
         const bytes = new Uint8Array(await file.arrayBuffer());
         const magic = Array.from(bytes.slice(0, 8)).join(",");

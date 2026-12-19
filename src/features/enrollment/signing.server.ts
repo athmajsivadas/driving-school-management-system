@@ -1,3 +1,4 @@
+import { allowedSize } from "./documents";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Query } from "../../lib/db";
 import { saveDocument } from "./private-files";
@@ -44,7 +45,7 @@ export async function signing(q: Query, token: string, signature?: Uint8Array) {
     };
   if (
     signature.length < 33 ||
-    signature.length > 5242880 ||
+    !allowedSize(signature.length) ||
     !Buffer.from(signature.subarray(0, 8)).equals(
       Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     )

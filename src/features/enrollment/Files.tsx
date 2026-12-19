@@ -1,4 +1,5 @@
 "use client";
+import { allowedSize } from "./documents";
 import { SignaturePad, signatureFile } from "./SignaturePad";
 import { useRef, useState } from "react";
 import { kinds } from "./documents";
@@ -103,6 +104,9 @@ export function Files({
               body.set("consent", "yes");
               body.set("file", blob, "signature.png");
             }
+            const upload = body.get("file");
+            if (!upload || typeof upload === "string" || !allowedSize(upload.size))
+              throw Error("Select a non-empty file up to 4 MiB.");
             await api("documents", body);
             clear();
             form.reset();
@@ -210,7 +214,7 @@ export function Files({
             )}
           </>
         ) : (
-          <Field label="PDF, JPEG or PNG · up to 5 MB">
+          <Field label="PDF, JPEG or PNG · up to 4 MiB">
             <input
               type="file"
               required

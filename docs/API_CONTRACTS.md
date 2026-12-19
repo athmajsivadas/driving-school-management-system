@@ -81,3 +81,5 @@ A learner may update an existing watch at the ten-watch limit. A new eleventh fu
 New lesson, trial and RTO reservations, waitlist openings, sick cover and breakdown replacement require a policy, insurance and document expiry dates, service date, odometer and service threshold. Dates include the full listed day in Asia/Kolkata. Mileage at or above the threshold blocks allocation. Existing reservations are not bulk cancelled. Review fleet alerts and complete real records before rollout.
 
 The reminder worker uses a one-minute lease and the same notification UUID for each delivery attempt. Resolve the recipient profile at the trusted provider. Dashboard notices are independent of delivery hours.
+
+New private uploads and mobile signatures are limited to 4 MiB (4,194,304 bytes) before multipart encoding. Existing larger files may require a server with a higher response limit for retrieval.
