@@ -8,19 +8,28 @@ import { charge, validatePayment, type Invoice } from "./ledger";
 import type { Session, Action } from "./api.server";
 import { service } from "../instructors/service.server";
 
-export async function extraOffers(q: Query) {
+export async function extraOffers(q: Query, warnings?: {label:string;reason:string;invoiceId?:string}[]) {
   const { rows } = queries(q);
   const offers = await rows(`select e.id,s.name||' · '||c.name label,e.terms,
+    (select i.id from invoices i where i.enrollment_id=e.id and i.is_extra
+      and not exists(select 1 from lesson_credits where extra_invoice_id=i.id)
+      order by i.issued_at desc limit 1) pending,
     (select tax_bps from extra_lesson_price) as extra_tax,
     coalesce((select price_paise from extra_lesson_price),nullif(current_setting('school.extra_paise',true),'')::int,$1::int) price
     from enrollments e join students s on s.id=e.student_id join courses c on c.id=e.course_id
     where e.status='active' and s.status='active'
     and not exists(select 1 from lesson_credits where enrollment_id=e.id and state='available')
-    and not exists(select 1 from invoices i where i.enrollment_id=e.id and i.is_extra
-      and not exists(select 1 from lesson_credits where extra_invoice_id=i.id))`, demo ? '45000' : null);
-  return offers.flatMap(({id,label,terms,price,extra_tax}) => {
+`, demo ? '45000' : null);
+  return offers.flatMap(({id,label,terms,price,extra_tax,pending}) => {
+    if(pending){
+      warnings?.push({label,reason:"Settle the existing extra lesson invoice first.",invoiceId:pending});
+      return [];
+    }
     const tax = extra_tax ?? terms.taxBasisPoints ?? (demo ? 0 : undefined);
-    if (!Number.isInteger(tax) || tax < 0 || !price || price < 0) return [];
+    if (!Number.isInteger(tax) || tax < 0 || tax>10000 || !price || price < 0){
+      warnings?.push({label,reason:"Ask an admin to configure the extra lesson price and tax rate."});
+      return [];
+    }
     const item = charge("extra",price,tax);
     return [{id,label,item,amountPaise:price + item.taxPaise}];
   });

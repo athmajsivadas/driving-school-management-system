@@ -224,11 +224,21 @@ test("extra lesson requires a current quote and grants a single credit on settle
     const run=(action:Action,body:unknown,target:string|null=null,key:string=crypto.randomUUID()) =>
       db.transaction(tx=>execute((s,p)=>tx.query(s,p),actor,action,target,schemas[action].parse(body),key)) as Promise<any>;
     const enrollmentId=(await db.query<{id:string}>("select id from enrollments limit 1")).rows[0].id;
+    const warnings=async()=>{
+      const state=await db.transaction(tx=>overview((s,p)=>tx.query(s,p),actor));
+      assert.ok(state.role==="staff");
+      return state.extraWarnings;
+    };
+    assert.equal((await warnings()).length,0);
+    await db.exec("set school.extra_paise=''");
+    assert.match((await warnings())[0].reason,/configure/);
+    await db.exec("set school.extra_paise='45000'");
     const order={enrollmentId,confirmed:true,amountPaise:49500};
     await assert.rejects(run("extras",{...order,amountPaise:1}));
     const key=crypto.randomUUID();
     const {invoiceId}=await run("extras",order,null,key);
     assert.equal((await run("extras",order,null,key)).invoiceId,invoiceId);
+    assert.equal((await warnings())[0].invoiceId,invoiceId);
     await assert.rejects(run("extras",order));
     const count=async()=> (await db.query("select * from lesson_credits where source='extra' and state='available'")).rows.length;
     await run("payments",{method:"cash",amountPaise:45000},invoiceId);

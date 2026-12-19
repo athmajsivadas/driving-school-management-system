@@ -83,3 +83,5 @@ New lesson, trial and RTO reservations, waitlist openings, sick cover and breakd
 The reminder worker uses a one-minute lease and the same notification UUID for each delivery attempt. Resolve the recipient profile at the trusted provider. Dashboard notices are independent of delivery hours.
 
 New private uploads and mobile signatures are limited to 4 MiB (4,194,304 bytes) before multipart encoding. Existing larger files may require a server with a higher response limit for retrieval.
+
+Staff and admin operations responses include extraWarnings with a learner label, reason and optional pending invoiceId. A missing rate is distinct from an unpaid extra.
