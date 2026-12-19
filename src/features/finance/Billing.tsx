@@ -3,7 +3,9 @@ import {useState} from 'react'
 import {Input,Submit,panel,str,field,button,type Send} from './Controls'
 import {money,totals,paise,validatePayment,type Invoice} from './ledger'
 // Show invoices and outstanding amounts and let authorized users record payments or quote extra lessons.
-export function Billing({invoices,send,enrollments,offers,role,extraPrice,extraWarnings}:{extraWarnings:{label:string;reason:string;invoiceId?:string}[];role:string;extraPrice:{price:number;tax:number}|null;offers:{id:string;label:string;amountPaise:number}[];invoices:Invoice[];send:Send;enrollments:{id:string;label:string}[]}){
+export function Billing({invoices,send,enrollments,offers,role,extraPrice,extraWarnings}:{extraWarnings:{label:string;reason:string;invoiceId?:string}[];role:string;extraPrice:{price:number;tax:number}|null;offers:{id:string;label:string;amountPaise:number}[];invoices:Invoice[];send:Send;enrollments:{id:string;label:string;needsTax?:boolean}[]}){
+ const [selectedEnrollment,selectEnrollment]=useState('')
+ const current=enrollments.find(e=>e.id===selectedEnrollment)??enrollments[0]
  const [filter,set]=useState('All'),[selected,choose]=useState('')
  const list=invoices.filter(i=>{
  const t=totals(i)
@@ -20,8 +22,17 @@ export function Billing({invoices,send,enrollments,offers,role,extraPrice,extraW
  <Input name="amount" label="Base price (₹)" value={extraPrice?extraPrice.price/100:undefined}/>
  <Input type="number" name="tax" label="Tax in basis points (100 = 1%)" value={extraPrice?.tax}/>
  </Submit></details>}
- {enrollments.length>0&&<Submit label="Generate invoice" run={(f,k)=>send('invoices',{enrollmentId:str(f,'enrollmentId')},k)}>
- <label>Enrollment<select className={field} name="enrollmentId">{enrollments.map(e=><option key={e.id} value={e.id}>{e.label}</option>)}</select></label></Submit>}
+ {current && <Submit label="Generate invoice" run={(f,k)=>{
+   const rate=str(f,'courseTax')
+   if(current.needsTax && (role!=='admin'||!rate)) throw Error('The owner must enter the approved course tax rate.')
+   return send('invoices',{enrollmentId:current.id,...(current.needsTax?{taxBasisPoints:Number(rate)}:{})},k)
+ }}>
+ <label>Enrollment<select className={field} name="enrollmentId" value={current.id} onChange={e=>selectEnrollment(e.target.value)}>{enrollments.map(e=><option key={e.id} value={e.id}>{e.label}</option>)}</select></label>
+ {current.needsTax && (role==='admin'?
+ <label key={current.id}>Approved course tax in basis points (100 = 1%). Saved with this enrollment.
+ <input required className={field} type="number" min={0} max={10000} step={1} name="courseTax"/></label>:
+ <p>Ask the owner to issue this invoice. The course tax rate is missing.</p>)}
+ </Submit>}
  {offers.length>0&&<Submit label="Invoice extra lesson" confirm="Has the learner agreed to the displayed total? One credit will be added after full payment." run={(f,k)=>{
  const enrollmentId=str(f,'extra')
  const offer=offers.find(o=>o.id===enrollmentId)!

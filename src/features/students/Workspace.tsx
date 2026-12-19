@@ -35,7 +35,7 @@ function Slots({
   close: (saved: boolean) => void;
 }) {
   const [date, set] = useState(puneDate(new Date()));
-  const { data, state, reload } = useData<{ slots: Slot[] }>(
+  const { data, state, reload } = useData<{ slots: Slot[]; reason?: "vehicle_checks" | "no_vehicle"; vehicleType?: string }>(
     "availability?" +
       (trial
         ? "kind=trial&studentId=" +
@@ -69,7 +69,20 @@ function Slots({
       {!slots ? (
         state
       ) : !slots.length ? (
-        <p>No available slots. Try another date or instructor.</p>
+        <div role="status" className="grid gap-3">
+          {trial && data?.reason ? (
+            <>
+              <p>{data.reason === "vehicle_checks"
+                ? `No available ${data.vehicleType} passes the vehicle checks for this date. Check insurance, document expiry, service dates, mileage and car dual controls.`
+                : `No ${data.vehicleType} is marked available for this date.`}</p>
+              <p>In Operations, open Directory and select Vehicles, or use Vehicles and paperwork at reception.</p>
+              <a href="/operations" target="_blank" rel="noopener noreferrer" className={button}>Open Operations in a new tab</a>
+            </>
+          ) : (
+            <p>{data?.slots.length ? "No times match this instructor. Choose another preference." : "No free times. Try another date or check instructor shifts."}</p>
+          )}
+          <button type="button" className={button} onClick={reload}>Refresh available times</button>
+        </div>
       ) : (
         <div className="grid max-h-96 gap-2 overflow-auto sm:grid-cols-2">
           {slots.map((s) => (

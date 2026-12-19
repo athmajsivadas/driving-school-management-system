@@ -45,6 +45,7 @@ export function SignaturePad({
       ctx.lineWidth = 3;
       ctx.lineTo(x, y);
       ctx.stroke();
+      show("Signature drawn");
       onChange(c);
     }
   }

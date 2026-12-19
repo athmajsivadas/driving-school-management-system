@@ -29,7 +29,7 @@ export const schemas={
   usage:z.strictObject({bookingId:uuid,driver:z.enum(['learner','instructor']),startsAt:instant,endsAt:instant}).refine(v=>Date.parse(v.startsAt)<Date.parse(v.endsAt)),
   settlePayroll:z.strictObject({bookingId:uuid}),
   repair:z.strictObject({breakdownId:uuid,notes:text}),
-  invoices:z.strictObject({enrollmentId:uuid}),
+  invoices:z.strictObject({enrollmentId:uuid,taxBasisPoints:z.number().int().min(0).max(10000).optional()}),
   fuel:z.strictObject({vehicleId:uuid,filledAt:instant,litres:z.number().positive().max(2147483647).multipleOf(0.001),odometer:z.number().int().nonnegative().max(2147483647),amountPaise:positive}),
   service:z.strictObject({vehicleId:uuid,servicedOn:date,notes:text,amountPaise:positive,serviceDueOn:date,serviceDueKm:positive}),
   fine:z.strictObject({vehicleId:uuid,occurredAt:instant,details:text,amountPaise:positive,usageId:uuid.optional(),paid:z.boolean()}),
@@ -61,6 +61,8 @@ export function handler(db:Backend,action:Action){
       return Response.json({data:await db.execute(action,id??null,parsed.data,key)},{headers:{'Cache-Control':'private, no-store'}})
     }catch(e){
       const code=e instanceof Error?e.message:''
+      if(code==='TAX_REQUIRED')return fail(422,code,'Ask the owner to enter the approved course tax rate before invoicing.')
+      if(code==='TAX_LOCKED')return fail(409,code,'The enrollment rate is already set. Refresh before invoicing.')
       const status=({FORBIDDEN:403,NOT_FOUND:404,KEY_REUSED:409,OVERPAYMENT:409,VEHICLE_UNAVAILABLE:409,INVALID_INPUT:422} as Record<string,number>)[code]
       return typeof status==='number'?fail(status,code,'Check access and refresh the record.'):fail(500,'FAILED','Could not complete request. Retry with the same key.')
     }

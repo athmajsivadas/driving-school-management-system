@@ -19,8 +19,18 @@ import { Timeline } from "../licence/Timeline";
 import { Files } from "../enrollment/Files";
 import { Practice } from "../examinations/Practice";
 import { rupees } from "../courses/catalogue";
+import type { InviteResult } from "../enrollment/accounts";
+const messages = {
+  sent: "Setup email requested. Ask the learner to check their inbox and spam folder.",
+  pending: "Enrollment saved. Login setup is pending. Check email settings and retry below.",
+  conflict: "This email needs staff review. No existing login was reassigned.",
+  linked: "This learner already has a linked login.",
+  demo: "Demo mode. No email was sent.",
+};
 type Props = {
+  initialInvitation?: InviteResult;
   studentId: string;
+  resumeEnrollment?: () => void;
   staff: boolean;
   book: (enrollmentId: string) => void;
 };
@@ -29,13 +39,14 @@ export function Dashboard(props: Props) {
   return <Details key={props.studentId} {...props} />;
 }
 // Display the selected learner's stored details.
-function Details({ studentId, staff, book }: Props) {
+function Details({ initialInvitation, studentId, staff, book, resumeEnrollment }: Props) {
   const {
     data: p,
     state,
     reload,
   } = useData<Profile>("students/" + studentId + "/profile");
   const { run, notice, busy } = useAction();
+  const [invitation, setInvitation] = useState(initialInvitation);
   const [selection, pick] = useState("");
   const [tab, select] = useState("Overview");
   if (!p) return state;
@@ -87,6 +98,17 @@ function Details({ studentId, staff, book }: Props) {
         {s.name}
       </h1>
       {notice}
+      {staff && p.enrollments.length > 0 && (
+        <section className={panel}>
+          <h2 className="font-bold">Learner login</h2>
+          {invitation && <p role="status">{messages[invitation]}</p>}
+          <button className={button} disabled={busy} onClick={() => void run(async () => {
+            setInvitation(undefined);
+            const result = await api<{invitation: InviteResult}>("enrollments/invite", { enrollmentId: p.enrollments[0].id });
+            setInvitation(result.invitation);
+          }, "")}>Send setup email</button>
+        </section>
+      )}
       <nav className="flex flex-wrap gap-2">
         {[
           "Overview",
@@ -294,7 +316,7 @@ function Details({ studentId, staff, book }: Props) {
         </>
       )}
       {tab === "Documents" && (
-        <Files profile={p} staff={staff} reload={reload} />
+        <Files profile={p} staff={staff} reload={reload} resumeEnrollment={resumeEnrollment} />
       )}
       {tab === "Payments" && payments}
       {(tab === "Licence" || tab === "Overview") && (

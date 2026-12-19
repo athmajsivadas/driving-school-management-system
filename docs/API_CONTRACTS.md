@@ -113,3 +113,10 @@ POST /api/desk takes a verified bearer session and JSON with action. Role and ac
 POST /api/shared accepts the fragment token as plain text. Success returns from, to and summary. Unknown, revoked, expired and over-limit tokens return 404. Responses are private and uncached. The shared page uses a fragment to keep the token out of URL request logs.
 
 The operations API adds vehicleImpact for staff and owner, reviewed booking IDs on vehicles, and owner-only interruption with incidentId, bookingId, minutes, decision and optional start. The existing payments endpoint keeps its replay key requirement. Intake accepts optional pickupMinutes. The student payments summary permits linked guardians. Practical live scheduling and watches use SQL, trials and completion use the server scheduler.
+
+For an empty staff trial availability search, optional reason values vehicle_checks and no_vehicle distinguish fleet eligibility from missing available vehicles. vehicleType identifies the requested category. Refresh after correcting fleet data.
+
+### Learner login
+Live POST /api/enrollments requires a valid learner email for an unlinked student (422 otherwise). The receipt includes invitation. Staff/admin can POST /api/enrollments/invite with { enrollmentId } and an Idempotency-Key to request setup again. The server uses the saved address. Each explicit resend can trigger another message and is subject to Auth throttling. Results are sent (requested, delivery unverified), pending (enrolled, retry needed), conflict (manual identity review), linked (existing account), or demo (no email). No password is returned.
+
+Billing returns needsTax on each unbilled enrollment. POST /api/operations/invoices accepts optional taxBasisPoints (integer 0 through 10000). Only the owner may supply a missing rate. An absent required rate returns TAX_REQUIRED (422), a replacement returns TAX_LOCKED (409), and unauthorized overrides return 403.

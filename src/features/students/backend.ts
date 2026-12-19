@@ -2,6 +2,7 @@ import { verifiedSession } from "../bookings/http";
 import { saveDocument, readDocument } from "../enrollment/private-files";
 import { billingSummary } from "./billing";
 import { demo, demoId, transaction } from "../../lib/db";
+import { enrolledContact, inviteLearner, sendSetup } from "../enrollment/accounts";
 import { routes } from "./api.server";
 
 // Resolve the account for this request. Development demo mode uses the fictional school administrator.
@@ -34,6 +35,11 @@ export const handle = routes({
   // school_action uses the operation name to select a workflow such as enrollment or an RTO booking.
   async rpc(_name, { actor, op, body, request_key_in }) {
     try {
+      if (op === "invite") {
+        const enrollmentId = (body as {enrollmentId:string}).enrollmentId;
+        const invitation = demo ? "demo" : await inviteLearner(transaction,actor,enrollmentId,sendSetup,true);
+        return {data:{invitation},error:null};
+      }
       const data = await transaction(async (q) => {
         if (
           op === "rto" &&
@@ -44,7 +50,7 @@ export const handle = routes({
           ).rows[0].adapter
         )
           throw Error("RESERVATION_DISABLED");
-        return (
+        const result = (
           await q("select school_action($1,$2,$3::jsonb,$4) as value", [
             actor,
             op,
@@ -52,7 +58,14 @@ export const handle = routes({
             request_key_in,
           ])
         ).rows[0].value;
+        // A missing email rolls back the new course and credits together.
+        if (op==="enroll" && !demo) await enrolledContact(q,actor,result.enrollmentId);
+        return result;
       });
+      if(op==="enroll"){
+        // A delivery outage must not make a committed enrollment look unsuccessful.
+        data.invitation=demo?"demo":await inviteLearner(transaction,actor,data.enrollmentId,sendSetup).catch(()=>"pending");
+      }
       return { data, error: null };
     } catch (e) {
       return {

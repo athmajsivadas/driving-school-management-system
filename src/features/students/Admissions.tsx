@@ -18,23 +18,29 @@ type Props = {
 // Mount inside the shared staff shell. selectTrial opens the lead's slot picker.
 // Switch between the enquiry directory and the selected learner's dashboard.
 export function Admissions({ selectTrial, book, enrolled, version }: Props) {
+  const [invitation, setInvitation] = useState<Receipt["invitation"]>();
+  const [resume, setResume] = useState<string>();
   const [student, open] = useState<string>();
   const { run, notice } = useAction();
   if (student)
     return (
       <>
-        <button className={button} onClick={() => open(undefined)}>
+        <button className={button} onClick={() => { setInvitation(undefined); open(undefined); }}>
           Back to admissions
         </button>
-        <Dashboard key={version} studentId={student} staff book={book} />
+        <Dashboard initialInvitation={invitation} key={version} studentId={student} staff book={book}
+          resumeEnrollment={() => { setResume(student); open(undefined); window.scrollTo(0, 0); }} />
       </>
     );
   return (
     <>
       {notice}
       <Intake
-        openStudent={open}
+        resumeStudentId={resume}
+        openStudent={(id) => { setResume(undefined); open(id); }}
         onEnrolled={(receipt) => {
+          setResume(undefined);
+          setInvitation(receipt.invitation);
           open(receipt.studentId);
           enrolled?.(receipt);
         }}
