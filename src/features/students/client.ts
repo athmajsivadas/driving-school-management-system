@@ -115,6 +115,13 @@ export async function api<T>(
           body: form ? body : JSON.stringify(body),
         },
   );
+  if (
+    path === "documents/download" &&
+    res.ok &&
+    res.headers.get("Content-Disposition")?.startsWith("attachment")
+  ) {
+    return (await res.blob()) as T;
+  }
   const json = await res.json();
   if (!res.ok) throw Error(json.error?.message ?? "Request failed");
   return json.data;

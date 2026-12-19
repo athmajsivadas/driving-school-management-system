@@ -1,4 +1,6 @@
 "use client";
+import { ageOn } from "../students/model";
+import { puneDate } from "../licence/dates";
 import { GuardianLinks } from "../students/Access";
 import { useState } from "react";
 import { CalendarDays, MapPin } from "lucide-react";
@@ -162,6 +164,18 @@ function Details({ studentId, staff, book }: Props) {
                 {s.phone} · {s.email}
               </p>
               <p>{s.address}</p>
+              {s.dateOfBirth && (
+                <p>
+                  Born {s.dateOfBirth} · Age{" "}
+                  {ageOn(s.dateOfBirth, puneDate(new Date()))}
+                </p>
+              )}
+              {staff && s.guardianName && (
+                <p>
+                  Guardian · {s.guardianName} ({s.guardianRelationship}) ·{" "}
+                  {s.guardianPhone}
+                </p>
+              )}
               <p>Emergency · {s.emergencyContact || "Not provided"}</p>
             </article>
             {payments}

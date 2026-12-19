@@ -1,4 +1,5 @@
 import { verifiedSession } from "../bookings/http";
+import { saveDocument, readDocument } from "../enrollment/private-files";
 import { billingSummary } from "./billing";
 import { demo, demoId, transaction } from "../../lib/db";
 import { routes } from "./api.server";
@@ -21,6 +22,8 @@ async function files() {
 }
 export const handle = routes({
   session,
+  saveDocument: (...args) => transaction((q) => saveDocument(q, ...args)),
+  readDocument: (...args) => transaction((q) => readDocument(q, ...args)),
   payments: (actor, studentId) =>
     transaction(async (q) => {
       return billingSummary(q, actor, studentId);

@@ -65,6 +65,10 @@ await click("Register New Student");
 const change = (label, value) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 change("Name", "Fictional student");
+change("Date of birth", "2000-01-01");
+change("Guardian name", "Example Parent");
+change("Guardian relationship", "Father");
+change("Guardian phone", "0000000009");
 change("Phone", "0000000001");
 change(
   "Course and vehicle",
@@ -109,6 +113,7 @@ const upload = async (studentId, enrollmentId) => {
   form.set("studentId", studentId);
   form.set("enrollmentId", enrollmentId);
   form.set("kind", "Signature");
+  form.set("consent", "yes");
   form.set(
     "file",
     new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], {

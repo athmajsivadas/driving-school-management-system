@@ -5,6 +5,18 @@ import { PGlite } from "@electric-sql/pglite";
 export const demo =
   process.env.NODE_ENV === "development" && process.env.FIRSTGEAR_DEMO === "1";
 export const demoId = "00000000-0000-4000-8000-000000000001";
+const demoMigrations = [
+  "005_operations",
+  "006_learning",
+  "007_quizzes",
+  "008_reservations",
+  "009_fleet",
+  "010_notices",
+  "011_extras",
+  "012_pickups",
+  "20261219111739_admissions",
+];
+
 export async function fixture() {
   const db = new PGlite();
   for (const path of ["migrations/001_core", "migrations/002_schedule", "seed"])
@@ -13,16 +25,7 @@ export async function fixture() {
     "create role service_role; create role anon; create role authenticated; create schema auth; create function auth.uid() returns uuid language sql as $$ select current_setting('request.jwt.claim.sub',true)::uuid $$;",
   );
   await db.exec(readFileSync("supabase/migrations/004_dashboard.sql", "utf8"));
-  for (const file of [
-    "005_operations",
-    "006_learning",
-    "007_quizzes",
-    "008_reservations",
-    "009_fleet",
-    "010_notices",
-    "011_extras",
-    "012_pickups",
-  ])
+  for (const file of demoMigrations)
     await db.exec(readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
   await db.exec(
     "update instructors set hourly_rate_paise=30000; update vehicles set ops=jsonb_build_object('dualControl',vehicle_type='car')",
@@ -31,17 +34,21 @@ export async function fixture() {
 }
 const state = globalThis as typeof globalThis & {
   fgPool?: Pool;
-  fgDemo?: Promise<PGlite>;
+  demoFixtures?: Map<string, Promise<PGlite>>;
 };
 export type Query = (
   text: string,
   args?: unknown[],
 ) => Promise<{ rows: Record<string, any>[] }>;
 export async function transaction<T>(run: (q: Query) => Promise<T>) {
-  if (demo)
-    return (await (state.fgDemo ??= fixture())).transaction((tx) =>
-      run((s, p) => tx.query(s, p)),
-    );
+  if (demo) {
+    // Next dev retains globals across edits. Never reuse a pre-migration fixture.
+    const fixtures = (state.demoFixtures ??= new Map<string, Promise<PGlite>>());
+    const version = demoMigrations.join(",");
+    const current = fixtures.get(version) ?? fixture();
+    fixtures.set(version, current);
+    return (await current).transaction((tx) => run((s, p) => tx.query(s, p)));
+  }
   if (!process.env.DATABASE_URL) throw Error("Missing database configuration");
   const client = await (state.fgPool ??= new Pool({
     connectionString: postgresUrl(

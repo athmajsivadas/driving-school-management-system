@@ -17,6 +17,10 @@ const steps = [
   ["010_notices", "to_regprocedure('public.firstgear_notices()')"],
   ["011_extras", "to_regclass('public.course_invoice')"],
   ["012_pickups", "to_regprocedure('public.pickup_buffer(uuid,text)')"],
+  [
+    "20261219111739_admissions",
+    "to_regclass('firstgear_private.document_files')",
+  ],
 ];
 
 const preflight = `
@@ -54,6 +58,12 @@ begin
  if not exists(select 1 from pg_trigger where tgrelid='public.bookings'::regclass and tgname='pickup_start' and tgenabled in ('O','A')) then
    raise exception 'Missing pickup trigger';
  end if;
+ if not exists(select from pg_class where oid=to_regclass('firstgear_private.signature_requests') and relrowsecurity)
+    or not exists(select from pg_class where oid=to_regclass('firstgear_private.document_files') and relrowsecurity)
+    or has_schema_privilege('anon','firstgear_private','usage') or has_schema_privilege('authenticated','firstgear_private','usage') then
+    raise exception 'Private file permissions invalid';
+ end if;
+ perform date_of_birth,guardian_name,guardian_relationship,guardian_phone from students limit 0;
  perform occupied_from from bookings limit 0;
  perform is_extra from invoices limit 0;
  perform extra_invoice_id from lesson_credits limit 0;
@@ -85,7 +95,7 @@ if (mode === "sql") {
   process.stdout.write(
     "begin;\n" +
       sql +
-      "\ncommit;\nselect 'FirstGear 012 verified' as result;\n",
+      "\ncommit;\nselect 'FirstGear admissions verified' as result;\n",
   );
 } else if (mode === "apply" || mode === "check") {
   const db = new Client({
@@ -101,7 +111,7 @@ if (mode === "sql") {
     await db.query("begin");
     await db.query(mode === "apply" ? sql : preflight + verify);
     await db.query("commit");
-    console.log("Verified FirstGear through 012.");
+    console.log("Verified FirstGear through 20261219111739_admissions.");
   } catch (error) {
     await db.query("rollback").catch(() => {});
     console.error(

@@ -85,7 +85,23 @@ type Backend = {
       request_key_in: string | null;
     },
   ) => PromiseLike<{ data: unknown; error: null | { message: string } }>;
-  // Bound only to a private Supabase Storage bucket, with upsert disabled.
+  saveDocument?: (
+    actor: string,
+    key: string,
+    metadata: {
+      studentId: string;
+      kind: string;
+      enrollmentId: string | null;
+      path: string;
+    },
+    mediaType: string,
+    bytes: Uint8Array,
+  ) => Promise<unknown>;
+  readDocument?: (
+    actor: string,
+    body: { studentId: string; id: string },
+  ) => Promise<{ response?: Response; legacyPath?: string }>;
+  // Compatibility for pre-existing private bucket files and isolated adapters.
   privateFiles: {
     upload: (path: string, file: File) => PromiseLike<{ error: unknown }>;
     createSignedUrl: (
@@ -99,6 +115,18 @@ type Backend = {
   ) => Promise<{ outstandingPaise: number; paidPaise: number }>;
 };
 const errors: Record<string, [number, string]> = {
+  AGE_REQUIRED: [
+    422,
+    "A date of birth confirming age 18 or older is required.",
+  ],
+  GUARDIAN_INCOMPLETE: [
+    422,
+    "Enter the guardian’s name, relationship and phone together.",
+  ],
+  ALREADY_COLLECTED: [
+    409,
+    "This document is already on file. Refresh the learner record.",
+  ],
   AUTH: [401, "Sign in to continue."],
   DENIED: [403, "You cannot access this record."],
   MISSING: [404, "Record not found."],
@@ -197,6 +225,8 @@ export function routes(backend: Backend) {
           !profile.enrollments.some((x) => x.id === enrollmentId)
         )
           throw Error("INVALID");
+        if (kind === "Signature" && form.get("consent") !== "yes")
+          throw Error("INVALID");
         const file = form.get("file");
         if (!file || typeof file === "string" || file.size > 5 * 1024 * 1024)
           throw Error("INVALID");
@@ -221,6 +251,16 @@ export function routes(backend: Backend) {
           )) +
           "-" +
           (await hash(bytes));
+        if (backend.saveDocument)
+          return respond({
+            data: await backend.saveDocument(
+              actor,
+              key!,
+              { studentId, kind, enrollmentId, path: objectPath },
+              file.type,
+              bytes,
+            ),
+          });
         const upload = await backend.privateFiles.upload(objectPath, file);
         if (
           upload.error &&
@@ -236,7 +276,12 @@ export function routes(backend: Backend) {
       } else if (request.method === "POST" && Object.hasOwn(post, path)) {
         const [op, schema] = post[path as keyof typeof post];
         const body = schema.parse(await request.json());
-        data = await invoke(op, body);
+        if (op === "download" && backend.readDocument) {
+          const file = await backend.readDocument(actor, record.parse(body));
+          if (file.response) return file.response;
+          if (!file.legacyPath) throw Error("MISSING");
+          data = file.legacyPath;
+        } else data = await invoke(op, body);
         if (op === "download") {
           const link = await backend.privateFiles.createSignedUrl(
             String(data),

@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState, type PointerEvent } from "react";
+import { SignaturePad, signatureFile } from "./SignaturePad";
+import { useRef, useState } from "react";
 import { kinds } from "./documents";
 import { rupees } from "../courses/catalogue";
 import { local, api, type Profile } from "../students/client";
@@ -13,8 +14,12 @@ export function Files({
   staff: boolean;
   reload: () => void;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null),
-    drawn = useRef(false);
+  const signature = useRef<HTMLCanvasElement | null>(null);
+  const [inviteUrl, setInvite] = useState("");
+  function clear() {
+    signature.current = null;
+    setInvite("");
+  }
   const [kind, choose] = useState<string>(kinds[0]);
   const [selected, select] = useState("");
   const agreement =
@@ -22,30 +27,18 @@ export function Files({
     profile.enrollments[0];
   const { run, busy, notice } = useAction(),
     studentId = profile.student.id;
-  function draw(e: PointerEvent<HTMLCanvasElement>) {
-    const c = e.currentTarget,
-      ctx = c.getContext("2d")!,
-      r = c.getBoundingClientRect();
-    const x = ((e.clientX - r.left) * c.width) / r.width,
-      y = ((e.clientY - r.top) * c.height) / r.height;
-    if (e.type === "pointerdown") {
-      c.setPointerCapture(e.pointerId);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-    } else if (c.hasPointerCapture(e.pointerId)) {
-      ctx.lineWidth = 3;
-      ctx.lineTo(x, y);
-      ctx.stroke();
-      drawn.current = true;
-    }
-  }
-  function clear() {
-    canvas.current?.getContext("2d")?.clearRect(0, 0, 720, 240);
-    drawn.current = false;
-  }
+  const collected = profile.documents.some(
+    (d) =>
+      d.kind === kind &&
+      (kind !== "Signature" || d.enrollmentId === agreement?.id),
+  );
   return (
     <section className={panel}>
       <h2 className="text-2xl font-semibold">Private documents</h2>
+      <p>
+        Proofs and photos are shared across this learner’s courses. Sign each
+        enrollment separately.
+      </p>
       {notice}
       {profile.enrollments.length > 1 && (
         <Field label="Enrollment agreement">
@@ -106,11 +99,8 @@ export function Files({
               if (!profile.enrollments.length)
                 throw Error("Enroll before signing.");
               body.set("enrollmentId", agreement.id);
-              if (!drawn.current) throw Error("Sign inside the box first.");
-              const blob = await new Promise<Blob | null>((resolve) =>
-                canvas.current!.toBlob(resolve),
-              );
-              if (!blob) throw Error("Please sign again.");
+              const blob = await signatureFile(signature.current);
+              body.set("consent", "yes");
               body.set("file", blob, "signature.png");
             }
             await api("documents", body);
@@ -135,7 +125,11 @@ export function Files({
             ))}
           </select>
         </Field>
-        {kind === "Signature" ? (
+        {collected ? (
+          <p role="status">
+            Already on file. Select the document below to download it.
+          </p>
+        ) : kind === "Signature" ? (
           <>
             <p>
               Sign to confirm enrollment for {profile.student.name} ·{" "}
@@ -152,18 +146,68 @@ export function Files({
               <input type="checkbox" required key={agreement?.id} />I confirm
               these enrollment details and agree to the course fee.
             </label>
-            <canvas
-              aria-label="Sign enrollment here"
-              width={720}
-              height={240}
-              className="w-full touch-none rounded-xl border border-slate-400"
-              ref={canvas}
-              onPointerDown={draw}
-              onPointerMove={draw}
+            <SignaturePad
+              key={agreement?.id}
+              onChange={(value) => {
+                signature.current = value;
+              }}
             />
-            <button className={button} type="button" onClick={clear}>
-              Clear
-            </button>
+            {staff && agreement && (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  className={button}
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      const { token } = await api<{ token: string }>(
+                        "documents/sign",
+                        { enrollmentId: agreement.id },
+                      );
+                      setInvite(location.origin + "/sign#" + token);
+                    }, "")
+                  }
+                >
+                  Create phone signing link
+                </button>
+                {inviteUrl && (
+                  <>
+                    <p>
+                      Only share with the learner. Valid for 15 minutes and one
+                      signature. A new link replaces the previous one.
+                    </p>
+                    {location.protocol !== "https:" && (
+                      <p className="text-amber-900">
+                        For another device, open FirstGear over a reachable
+                        HTTPS address first. Localhost links work only here.
+                      </p>
+                    )}
+                    <input
+                      aria-label="Private signing link"
+                      readOnly
+                      value={inviteUrl}
+                      onFocus={(e) => e.target.select()}
+                      className="w-full rounded border p-2"
+                    />
+                    <button
+                      type="button"
+                      className={button}
+                      onClick={() =>
+                        void run(
+                          async () => navigator.clipboard.writeText(inviteUrl),
+                          "Link copied",
+                        )
+                      }
+                    >
+                      Copy link
+                    </button>
+                    <button type="button" className={button} onClick={reload}>
+                      Check signature status
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <Field label="PDF, JPEG or PNG · up to 5 MB">
@@ -175,9 +219,16 @@ export function Files({
             />
           </Field>
         )}
-        <button className={primary} disabled={busy}>
-          Upload privately
-        </button>
+        {!collected && (
+          <button
+            className={primary}
+            disabled={busy || (kind === "Signature" && !agreement)}
+          >
+            {kind === "Signature"
+              ? "Save signed enrollment"
+              : "Upload privately"}
+          </button>
+        )}
       </form>
       {profile.documents.map((d) => (
         <div key={d.id} className="flex flex-wrap items-center gap-3">
@@ -185,11 +236,26 @@ export function Files({
             className={button}
             onClick={() =>
               void run(async () => {
-                const link = await api<{ signedUrl: string }>(
+                const link = await api<Blob | { signedUrl: string }>(
                   "documents/download",
                   { studentId, id: d.id },
                 );
-                window.location.assign(link.signedUrl);
+                if (link instanceof Blob) {
+                  const url = URL.createObjectURL(link);
+                  const anchor = document.createElement("a");
+                  anchor.href = url;
+                  anchor.download =
+                    "FirstGear-" +
+                    d.kind +
+                    "." +
+                    (link.type === "application/pdf"
+                      ? "pdf"
+                      : link.type === "image/png"
+                        ? "png"
+                        : "jpg");
+                  anchor.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 60000);
+                } else window.location.assign(link.signedUrl);
               }, "")
             }
           >

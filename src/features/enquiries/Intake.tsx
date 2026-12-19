@@ -13,10 +13,10 @@ import {
   useData,
 } from "../students/ui";
 import { api, local, type Directory } from "../students/client";
-import { filterRows, blank, type Student } from "../students/model";
+import { ageOn, filterRows, blank, type Student } from "../students/model";
 import { quote, rupees } from "../courses/catalogue";
 import { stages, type Enquiry, type Receipt } from "./model";
-import { timeline } from "../licence/dates";
+import { puneDate, timeline } from "../licence/dates";
 
 type Props = {
   openStudent: (id: string) => void;
@@ -62,6 +62,10 @@ export function Intake(props: Props) {
       contact: s
         ? {
             ...s,
+            dateOfBirth: s.dateOfBirth ?? "",
+            guardianName: s.guardianName ?? "",
+            guardianRelationship: s.guardianRelationship ?? "",
+            guardianPhone: s.guardianPhone ?? "",
             email: s.email ?? "",
             address: s.address ?? "",
             pickupLocation: s.pickupLocation ?? "",
@@ -96,6 +100,22 @@ export function Intake(props: Props) {
     Number.isInteger(units)
       ? quote(chosen, units, draft.contact.hasDL)
       : null;
+  const today = puneDate(new Date());
+  const age = ageOn(draft?.contact.dateOfBirth ?? "", today);
+  const eligible = age !== null && age >= 18;
+  const typedPhone = draft?.contact.phone.replace(/\D/g, "") ?? "";
+  const matches =
+    !draft?.studentId && typedPhone.length >= 10
+      ? students.filter(
+          (s) =>
+            s.phone.replace(/\D/g, "").slice(-10) === typedPhone.slice(-10),
+        )
+      : [];
+  const guardianStarted = !!(
+    draft?.contact.guardianName ||
+    draft?.contact.guardianPhone ||
+    draft?.contact.guardianRelationship
+  );
   const alerts = licences.flatMap((l) => {
     if (!l.issuedOn || l.stage === "Passed") return [];
     const t = timeline(l.issuedOn, l.expiresOn);
@@ -290,6 +310,48 @@ export function Intake(props: Props) {
             {step + 1} / 3 ·{" "}
             {["Contact & enquiry", "Choose course", "Confirm enrollment"][step]}
           </h2>
+          <p
+            className={eligible ? "text-emerald-800" : "text-amber-900"}
+            aria-live="polite"
+          >
+            {age !== null && <strong>Age {age} · </strong>}
+            {eligible
+              ? "Eligible for a trial or enrollment."
+              : "You can save this enquiry. A date of birth confirming age 18 or older is required for a trial or enrollment."}
+          </p>
+          {step === 0 && (
+            <p>
+              Guardian details are optional. If someone is registering the
+              learner, fill all three guardian fields. Contact details do not
+              grant account access.
+            </p>
+          )}
+          {step === 0 && matches.length > 0 && (
+            <div className="rounded-xl bg-amber-50 p-4">
+              <p>
+                This phone number is already on file. Choose the existing
+                learner to reuse their details, or continue for a different
+                person.
+              </p>
+              {matches.map((s) => (
+                <button
+                  className={button}
+                  key={s.id}
+                  type="button"
+                  onClick={() =>
+                    start(
+                      s,
+                      enquiries.find(
+                        (e) => e.studentId === s.id && e.status !== "Converted",
+                      ),
+                    )
+                  }
+                >
+                  Use {s.name}
+                </button>
+              ))}
+            </div>
+          )}
           <progress
             aria-label="Enrollment steps"
             className="w-full accent-orange-500"
@@ -343,8 +405,18 @@ export function Intake(props: Props) {
                         .replace(/^./, (c) => c.toUpperCase())}
                     >
                       <input
-                        required={k === "name" || k === "phone"}
-                        {...(k==="phone"||k==="emergencyContact"?numeric("phone"):{type:k==="email"?"email":"text"})}
+                        required={
+                          k === "name" ||
+                          k === "phone" ||
+                          (k.startsWith("guardian") && guardianStarted)
+                        }
+                        {...(k === "dateOfBirth"
+                          ? { type: "date", min: "1900-01-01", max: today }
+                          : k === "phone" ||
+                              k === "emergencyContact" ||
+                              k === "guardianPhone"
+                            ? numeric("phone")
+                            : { type: k === "email" ? "email" : "text" })}
                         value={String(draft.contact[k])}
                         onChange={(e) =>
                           edit({
@@ -386,7 +458,7 @@ export function Intake(props: Props) {
                     ))}
                   </select>
                 </Field>
-                <Field label="Preferred lesson time">
+                <Field label="Preferred lesson / pickup time (IST)">
                   <input
                     value={draft.timing}
                     onChange={(e) => edit({ ...draft, timing: e.target.value })}
@@ -434,6 +506,7 @@ export function Intake(props: Props) {
           {step < 2 && (
             <Field label="Course and vehicle">
               <select
+                disabled={step === 1 && draft.trial}
                 value={draft.courseId}
                 onChange={(e) =>
                   edit({
@@ -456,10 +529,14 @@ export function Intake(props: Props) {
           {step === 1 && chosen?.perLesson && (
             <Field label="Lessons">
               <input
-                {...numeric("integer",1,100)}
+                {...numeric("integer", 1, 100)}
                 required
-                value={units||""}
-                onChange={(e) => quantity(/^\d*$/.test(e.target.value)?Number(e.target.value):0)}
+                value={units || ""}
+                onChange={(e) =>
+                  quantity(
+                    /^\d*$/.test(e.target.value) ? Number(e.target.value) : 0,
+                  )
+                }
               />
             </Field>
           )}
@@ -479,7 +556,10 @@ export function Intake(props: Props) {
               <p>Check lesson quantity and driving licence eligibility.</p>
             ))}
           <div className="flex flex-wrap gap-2">
-            <button className={primary} disabled={busy || (step > 0 && !terms)}>
+            <button
+              className={primary}
+              disabled={busy || (step > 0 && (!terms || !eligible))}
+            >
               {["Save enquiry", "Review", "Enroll student"][step]}
               <ArrowRight size={16} />
             </button>
@@ -496,6 +576,7 @@ export function Intake(props: Props) {
               <button
                 type="button"
                 className={button}
+                disabled={!eligible || busy}
                 onClick={() =>
                   props.openTrial(draft.studentId!, draft.courseId)
                 }

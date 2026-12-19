@@ -7,6 +7,7 @@ dist/
 build/
 coverage/
 uploads/
+supabase/.temp/
 *.log
 *.sqlite*
 .DS_Store

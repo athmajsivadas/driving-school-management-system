@@ -186,9 +186,9 @@ export async function schedule(
     await q("delete from notifications where event_key=$1", ["lesson:" + id]);
     await q(
       "update enquiries set status='Contacted' where student_id=$1 and course_id=$2 and trial and status='Trial Scheduled' and converted_at is null",
-      [prior.student_id,prior.trial_course_id],
+      [prior.student_id, prior.trial_course_id],
     );
-    return save({status:"cancelled",creditConsumed:false});
+    return save({ status: "cancelled", creditConsumed: false });
   }
   const request = trial
     ? z
@@ -209,14 +209,21 @@ export async function schedule(
   const e = request
     ? (
         await q(
-          `select en.id enquiry_id,s.id student_id,s.profile_id,c.duration_minutes,c.vehicle_type
+          `select en.id enquiry_id,s.id student_id,s.profile_id,c.duration_minutes,c.vehicle_type,
+          s.date_of_birth<=((now() at time zone 'Asia/Kolkata')::date-interval '18 years')::date eligible
     from enquiries en join students s on s.id=en.student_id join courses c on c.id=en.course_id
-    where en.student_id=$1 and en.course_id=$2 and en.trial and en.converted_at is null order by en.created_at desc limit 1`,
+    where en.student_id=$1 and en.course_id=$2 and en.trial and en.converted_at is null order by en.created_at desc limit 1 for update of s`,
           [request.studentId, request.courseId],
         )
       ).rows[0]
     : enrollments.find((r) => r.id === data.enrollmentId);
   if (!e) throw forbidden();
+  if (request && !e.eligible)
+    throw new Issue(
+      422,
+      "AGE_REQUIRED",
+      "Enter a date of birth confirming age 18 or older before scheduling a trial.",
+    );
   if (
     request &&
     (

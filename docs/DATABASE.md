@@ -4,7 +4,7 @@ Use UUID primary keys, snake_case columns, explicit foreign keys and created_at 
 
 ## Applied schema and integration order
 
-Migrations 001 through 004 establish the planner and authenticated dashboard. Apply 005_operations, 006_learning, 007_quizzes 008_reservations, 009_fleet, 010_notices, 011_extras and 012_pickups together. Vehicle capacity is keyed by vehicle and IST service day. Driving intervals reference a completed booking and linked driver profile. Only administrators record capacity, driving and payroll settlement. The authenticated firstgear_notices() function returns up to ten due messages for auth.uid() and excludes expired licence reminders. Keep fictional seeds out of production. The table lists below describe the broader target design.
+Migrations 001 through 004 establish the planner and authenticated dashboard. Apply 005_operations, 006_learning, 007_quizzes, 008_reservations, 009_fleet, 010_notices, 011_extras, 012_pickups and 20261219111739_admissions together. Vehicle capacity is keyed by vehicle and IST service day. Driving intervals reference a completed booking and linked driver profile. Only administrators record capacity, driving and payroll settlement. The authenticated firstgear_notices() function returns up to ten due messages for auth.uid() and excludes expired licence reminders. Keep fictional seeds out of production. The table lists below describe the broader target design.
 
 The current service serializes contested writes with a share row exclusive lock on bookings. A trial has a trial_course_id and instructor, with no enrollment or lesson credit. An RTO appointment has a vehicle and learner, with no instructor or enrollment. The server-only reserve_rto function runs inside school_action. A completed session stores actual_minutes, feedback and a single payroll rate snapshot keyed by booking_id. An absence has zero minutes. Future breakdown substitutions change only vehicle_id and queue notifications in the same transaction.
 
@@ -13,7 +13,7 @@ The current service serializes contested writes with a share row exclusive lock 
 - profiles(id linked to auth.users, role, display_name), students(profile_id nullable until signup, phone, pickup_location), guardian_links(guardian_id, student_id).
 - enquiries(student_id, source, course_id, status, follow_up_at, converted_at). Create a student record at first contact and reuse it at conversion.
 - courses(name, vehicle_type, price_paise, duration_minutes, practical_count, simulator_count, includes_licence). Snapshot agreed terms on enrollments(student_id, course_id, price_paise, duration_minutes, practical_count, status).
-- documents(student_id, kind, storage_path, verified_at). Store private object paths including signed forms.
+- documents(student_id, kind, storage_path, verified_at). The admissions migration stores file content by document ID in firstgear_private.document_files, with no browser grants. The document row and content commit together. A learner has one proof per kind, and one signature per enrollment. The signature_requests table holds a hashed short-lived token per enrollment. Both tables have RLS enabled. Student date_of_birth, guardian_name, guardian_phone and guardian_relationship are kept separately from guardian_links.
 
 ## Scheduling
 

@@ -29,6 +29,7 @@ test("enroll and reserve using the same FirstGear database", async () => {
         contact: {
           name: "Fictional learner",
           phone: "0000000000",
+          dateOfBirth: "2000-01-01",
           hasLL: false,
           hasDL: false,
         },

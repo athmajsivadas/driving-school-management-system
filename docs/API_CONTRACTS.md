@@ -62,3 +62,9 @@ Use 401 for missing authentication, 403 for denied access, 404 for missing recor
 - POST /api/operations/extras requires an admin or staff session and Idempotency-Key. Send enrollmentId, confirmed=true and the quoted amountPaise including tax from GET /api/operations offers. The server rechecks availability and price before returning invoiceId. Record receipts through the existing payment route. The last receipt grants one practical credit.
 - POST /api/bookings/{id}/cancel with kind set to trial and Idempotency-Key lets staff cancel a future trial. The original enquiry can be scheduled again. There is no credit charge.
 - Car availability includes travel for recorded pickups. The returned startsAt remains the lesson time. Configure the optional reminder webhook as described in README.
+
+## Admissions and signing
+
+- Enquiry contact fields include dateOfBirth (YYYY-MM-DD or empty), guardianName, guardianRelationship and guardianPhone. Supply all guardian fields together. AGE_REQUIRED blocks enrollment and trials until the learner turns 18 in Pune.
+- POST /api/documents accepts a private PDF, JPEG or PNG up to 5 MiB. Signatures require a PNG, enrollmentId and consent=yes. A second submission with a different key for a collected document returns 409. POST /api/documents/download authorizes the learner or staff before returning an attachment. Legacy bucket files retain their signed URL response.
+- Staff POST JSON with enrollmentId to /api/documents/sign to issue a one-use token. Keep it in a URL fragment. POST multipart with token to fetch only the agreement, then submit token, consent=yes and signature as PNG. Invalidated, expired and used links return 410. No external messages are sent.
