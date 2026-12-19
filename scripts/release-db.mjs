@@ -30,6 +30,7 @@ const steps = [
   ["20261219130005_limits", "to_regclass('firstgear_private.api_limits')"],
   ["20261219130006_replay", "to_regclass('public.request_log_age')"],
   ["20261219200001_category", "to_regprocedure('public.vehicle_eligible(text,jsonb,timestamptz)')"],
+  ["20261219200002_ll_reconcile", "nullif(strpos(pg_get_functiondef('firstgear_private.school_action(uuid,text,jsonb,text)'::regprocedure),'::date on conflict(recipient_id,event_key) do nothing'),0)"],
 ];
 
 const preflight = `
