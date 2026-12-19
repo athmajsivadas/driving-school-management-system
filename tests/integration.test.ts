@@ -1,3 +1,4 @@
+import {dispatchUrgent} from "../src/features/bookings/reminders";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture, demoId, type Query } from "../src/lib/db";
@@ -153,6 +154,9 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
     assert.equal(before.role, "admin");
     assert.ok(before.reservations.some((r) => r.vehicleId === vehicleId));
     assert.ok(!before.lessons.some((l) => l.id === appointment.bookingId));
+    const recipient=crypto.randomUUID();
+    await db.query("insert into profiles values($1,'QA learner','learner')",[recipient]);
+    await db.query("update students set profile_id=$1 where id=$2",[recipient,studentId]);
     const pickup = await book("bookings",{...slot,enrollmentId,startsAt:new Date(Date.parse(slot.startsAt)+86400000).toISOString()});
     await db.query("update bookings set occupied_from=now()-interval '2 minutes' where id=$1",[pickup.bookingId]);
     const r = (await run((q) =>
@@ -166,6 +170,10 @@ test("trial, attendance, RTO collision, breakdown protection and first pass", as
       ),
     )) as { unresolvedCount: number };
     assert.equal(r.unresolvedCount, 1);
+    const recipients=new Set<string>();
+    await dispatchUrgent(run,async n=>{recipients.add(n.recipient)});
+    assert.ok(recipients.has(recipient)&&recipients.has(demoId));
+    assert.equal((await db.query("select 1 from lesson_credits c join bookings b on b.id=c.booking_id join vehicles v on b.vehicle_id=v.id where b.id=$1 and c.state='reserved' and vehicle_eligible(v.vehicle_type,v.ops,b.starts_at)",[pickup.bookingId])).rows.length,1);
     assert.notEqual((await db.query<{vehicle_id:string}>("select vehicle_id from bookings where id=$1",[pickup.bookingId])).rows[0].vehicle_id,vehicleId);
     assert.equal(
       (

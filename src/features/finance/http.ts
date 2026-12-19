@@ -1,4 +1,5 @@
 import { verifiedSession } from "../bookings/http";
+import { deliveryAdapter, dispatchUrgent } from "../bookings/reminders";
 import { Issue } from "../bookings/service";
 import { demo, demoId, transaction } from "../../lib/db";
 import { handler, schemas, type Action } from "./api.server";
@@ -13,7 +14,7 @@ export async function operations(req: Request, action: string, id?: string) {
         { error: { code: "NOT_FOUND", message: "Unknown operation." } },
         { status: 404 },
       );
-    return await transaction(async (q) => {
+    const result = await transaction(async (q) => {
       // Look up the role using the verified account ID so the browser cannot choose its own permissions.
       const role = (
         await queries(q).rows("select role from profiles where id=$1", actor)
@@ -36,6 +37,10 @@ export async function operations(req: Request, action: string, id?: string) {
       if (!response.ok) throw response;
       return response;
     });
+    if(action==="breakdowns" && !demo) {
+      await dispatchUrgent(transaction,deliveryAdapter()).catch(()=>console.error("Urgent queue pending retry"));
+    }
+    return result;
   } catch (e) {
     if (e instanceof Response) return e;
     if (e instanceof Issue)

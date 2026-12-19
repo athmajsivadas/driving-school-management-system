@@ -33,6 +33,7 @@ const steps = [
   ["20261219200002_ll_reconcile", "nullif(strpos(pg_get_functiondef('firstgear_private.school_action(uuid,text,jsonb,text)'::regprocedure),'::date on conflict(recipient_id,event_key) do nothing'),0)"],
   ["20261219200004_expiry", "nullif(strpos(pg_get_functiondef('firstgear_private.school_action(uuid,text,jsonb,text)'::regprocedure),'::date>least(l.expires_on'),0)"],
   ["20261219200005_renewal", "to_regclass('public.current_licence')"],
+  ["20261219200006_supersede", "to_regprocedure('firstgear_private.clear_vehicle_notice()')"],
 ];
 
 const preflight = `
