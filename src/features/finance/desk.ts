@@ -1,3 +1,4 @@
+import {allowedSize} from "../enrollment/documents";
 import {schedule} from "../bookings/service";
 import {z} from "zod";
 import type {Query} from "../../lib/db";
@@ -40,6 +41,27 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  const actualMinutes=z.coerce.number().int().min(0).max(30).parse(body.minutes);
  return schedule(q,actor,"bookings/"+id+"/complete",actualMinutes?{actualMinutes,assessments:[]}:{present:false},crypto.randomUUID());
  }
+ if(action==="paper"){
+ requireAccess(office);
+ const file=body.file;
+ if(!(file instanceof File)||!allowedSize(file.size))throw Error("SIZE");
+ const bytes=Buffer.from(await file.arrayBuffer());
+ const prefix=new Map([["application/pdf","255044462d"],["image/jpeg","ffd8ff"],["image/png","89504e470d0a1a0a"]]).get(file.type);
+ if(!prefix||!bytes.subarray(0,8).toString("hex").startsWith(prefix))throw Error("MEDIA");
+ return one("insert into firstgear_private.papers(vehicle,kind,expires,content,media,uploaded_by) values($1,$2,$3,$4,$5,$6) returning id",uuid.parse(body.vehicle),label.parse(body.kind),z.iso.date().parse(body.expires),bytes,file.type,actor);
+ }
+ if(action==="verify"){
+ requireAccess(office);
+ const id=uuid.parse(body.paper);
+ const p=await one("select vehicle,kind from firstgear_private.papers where id=$1 and verified_by is null",id);
+ await q("update firstgear_private.papers set archived=true where vehicle=$1 and kind=$2 and verified_by is not null",[p.vehicle,p.kind]);
+ await q("update firstgear_private.papers set verified_by=$2 where id=$1",[id,actor]);
+ return one("update vehicles set ops=ops where id=$1 returning id",p.vehicle);
+ }
+ if(action==="download"){
+ requireAccess(office);
+ return one("select media,encode(content,'base64') content from firstgear_private.papers where id=$1",uuid.parse(body.paper));
+ }
  // actions
  requireAccess(action==="read");
  const view:Record<string,unknown>={};
@@ -50,6 +72,10 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  }
  view.sessions=await rows(`select b.id,s.name||' / '||r.name||' / '||(b.starts_at at time zone 'Asia/Kolkata') label from bookings b join firstgear_private.rooms r on r.id=b.room_id join students s on s.id=b.student_id join instructors i on i.id=b.instructor_id where b.status='confirmed' and ($1 or i.profile_id=$2)`,office,actor);
 
+ if(office){
+ view.vehicles=await rows("select id,registration label from vehicles");
+ view.papers=await rows("select p.id,v.registration||' / '||p.kind||' / '||p.expires||case when verified_by is null then ' pending' else ' verified' end label from firstgear_private.papers p join vehicles v on v.id=p.vehicle where not archived");
+ }
  // views
  return view;
 }

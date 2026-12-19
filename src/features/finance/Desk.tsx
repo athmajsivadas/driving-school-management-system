@@ -4,22 +4,28 @@ type Option={id:string;label:string};
 export function Desk({token,role}:{token:string;role:string}){
  const [data,set]=useState<Record<string,Option[]>>({});
  const [message,say]=useState(""),[busy,wait]=useState(false);
- async function run(body:Record<string,unknown>){
+ async function run(body:Record<string,unknown>|FormData){
  wait(true);
  try{
  const post=async(payload:unknown)=>{
- const res=await fetch("/api/desk",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload)});
+ const multipart=payload instanceof FormData;
+ const res=await fetch("/api/desk",{method:"POST",headers:{Authorization:"Bearer "+token,...(!multipart?{"Content-Type":"application/json"}:{})},body:multipart?payload:JSON.stringify(payload)});
  const result=await res.json();
  if(!res.ok)throw Error(result.error);
  return result;
  };
  const result=await post(body);
- set(body.action==="read"?result:await post({action:"read"}));
+ if(result.content){
+ const a=document.createElement("a");
+ a.href="data:"+result.media+";base64,"+result.content;
+ a.download="vehicle-document."+result.media.split("/")[1];a.click();
+ }
+ set(!(body instanceof FormData)&&body.action==="read"?result:await post({action:"read"}));
  say(result.link||"Updated");
  }catch(e){say(e instanceof Error?e.message:"Unable to save")}finally{wait(false)}
  }
  function form(title:string,action:string,fields:Record<string,string>){
- return <form className="my-4 flex flex-wrap gap-3 items-end print:hidden" onSubmit={e=>{e.preventDefault();void run({...Object.fromEntries(new FormData(e.currentTarget)),action})}}>
+ return <form className="my-4 flex flex-wrap gap-3 items-end print:hidden" onSubmit={e=>{e.preventDefault();const payload=new FormData(e.currentTarget);payload.set("action",action);void run(payload.has("file")?payload:Object.fromEntries(payload))}}>
  {Object.entries(fields).map(([name,type])=><label key={name} className="grid">{name}
  {type.startsWith("@")||type.includes("|")?<select name={name} required className="border p-2"><option value="">Choose</option>{(type.startsWith("@")?data[type.slice(1)]??[]:type.split("|").map(id=>({id,label:id}))).map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select>:<input className="border p-2" name={name} type={type} required/>}</label>)}
  <button disabled={busy} className="rounded bg-slate-900 p-2 text-white">{title}</button></form>
@@ -34,6 +40,10 @@ export function Desk({token,role}:{token:string;role:string}){
  {form("Cancel session","cancelClass",{session:"@sessions"})}</>}
  {data.sessions?.map(s=><p key={s.id}>{s.label}</p>)}
  {(owner||!office)&&form("Record attendance (0 = absent)","attend",{session:"@sessions",minutes:"number"})}
+{office&&<><h2>Vehicle papers</h2>
+ {form("Upload private file (PDF, JPEG or PNG, 4 MiB)","paper",{vehicle:"@vehicles",kind:"RC|Insurance|Fitness|Pollution",expires:"date",file:"file"})}
+ {form("Download for review","download",{paper:"@papers"})}
+ {form("Verify pending document","verify",{paper:"@papers"})}</>}
 {/* forms */}
  </details>
 }

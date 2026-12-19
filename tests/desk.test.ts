@@ -28,3 +28,16 @@ test("office allocates a room once, unrelated learners cannot access the desk",a
  assert.equal((await db.query("select actual_minutes from payroll")).rows.length,1);
  }finally{await db.close()}
 });
+
+test("private vehicle papers require verification and restrict vehicle eligibility",async()=>{
+ const {db,other,run}=await setup();
+ try{
+ const vehicle=(await run({action:"read"}) as any).vehicles[0].id;
+ const input={action:"paper",vehicle,kind:"RC",expires:"2020-01-01",file:new File(["%PDF-fiction"],"demo.pdf",{type:"application/pdf"})};
+ await assert.rejects(run({...input,file:new File(["bad"],"bad")}));
+ const {id}=await run(input);
+ await assert.rejects(run({action:"download",paper:id},other));
+ await run({action:"verify",paper:id});
+ assert.equal((await db.query("select ops->>'paperLimit' d from vehicles where id=$1",[vehicle])).rows[0].d,input.expires);
+ }finally{await db.close()}
+});

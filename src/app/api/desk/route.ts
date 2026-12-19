@@ -4,7 +4,7 @@ import {desk} from "../../../features/finance/desk";
 export async function POST(req:Request){
  try{
  const actor=demo?demoId:(await verifiedSession(req)).actor;
- const body=await req.json();
+ const body=req.headers.get("content-type")?.startsWith("multipart/form-data")?Object.fromEntries(await req.formData()):await req.json();
  const data=await transaction(q=>desk(q,actor,body));
  return Response.json(data,{headers:{"Cache-Control":"private, no-store"}});
  }catch(e){

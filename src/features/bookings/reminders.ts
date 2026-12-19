@@ -92,6 +92,8 @@ export async function queueFleetNotices(q: Query) {
       ('Insurance',v.ops->>'insuranceExpiresOn'),('Documents',v.ops->>'documentExpiresOn'),
       ('Service',v.ops->>'serviceDueOn')) k(label,due)
     where v.status<>'inactive'
+    union all select v.id,v.registration,'Paper '||p.kind,p.expires::text,(now() at time zone 'Asia/Kolkata')::date
+    from vehicles v join firstgear_private.papers p on p.vehicle=v.id where not p.archived and p.verified_by is not null and v.status<>'inactive'
   )
   insert into notifications(recipient_id,event_key,due_at,message)
   select p.id,'fleet:'||c.id||':'||c.label||':'||c.due||':'||d.days,now(),
