@@ -1,3 +1,4 @@
+import { permitted } from './commands'
 import {z} from 'zod'
 const uuid=z.string().uuid()
 const category=z.enum(['car','scooter'])
@@ -40,8 +41,7 @@ export function handler(db:Backend,action:Action){
       if(!actor)return fail(401,'UNAUTHORIZED','Sign in to continue.')
       const read=action==='resources'
       if(request.method!==(read?'GET':'POST'))return fail(405,'METHOD','Unsupported method.')
-      const allowed=actor.role==='admin'||(actor.role==='staff'&&['resources','payments','invoices','breakdowns'].includes(action))
-        ||(actor.role==='instructor'&&['breakdowns','leaves'].includes(action))
+      const allowed=permitted(actor.role,action)
       if(!allowed)return fail(403,'FORBIDDEN','Access denied.')
       const key=request.headers.get('Idempotency-Key')
       if(!read&&!key?.match(/^[\x21-\x7e]{1,128}$/))return fail(422,'INVALID_KEY','Provide an Idempotency-Key.')
