@@ -25,3 +25,20 @@ test("clean migration replay includes the original authenticated RPC and denies 
   await assert.rejects(db.query("select firstgear_schedule('schedule','{}')"),/permission denied/);
  }finally{await db.close()}
 });
+
+import { allowRequest } from "../src/lib/limits";
+test("shared signing limits reset each minute and isolate other API traffic",async()=>{
+ const db=await fixture();
+ try{
+   await db.exec("begin"); // Freeze transaction time across the minute boundary.
+   const sign=new Request("https://example.test/api/documents/sign");
+   const allow=(req:Request)=>allowRequest((s,p)=>db.query(s,p),req);
+   for(let i=0;i<30;i++)assert.equal(await allow(sign),true);
+   assert.equal(await allow(sign),false);
+   assert.equal(await allow(new Request("https://example.test/api/dashboard")),true);
+   await db.exec("update firstgear_private.api_limits set window_start=now()-interval '2 minutes'");
+   assert.equal(await allow(sign),true);
+   await db.exec("set role authenticated");
+   await assert.rejects(db.query("select * from firstgear_private.api_limits"),/permission denied/);
+ }finally{await db.close()}
+});

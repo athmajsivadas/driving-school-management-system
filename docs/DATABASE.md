@@ -59,3 +59,5 @@ Apply 20261219130003_delivery.sql after the previous migration. Lease due remind
 Apply 20261219130004_integrity.sql after the previous migration. Reject invalid scheduling state on writes without rewriting historical rows.
 
 Existing sites should review historical booking, enrollment and vehicle values before validating booking_state_known, booking_kind_known, enrollment_state_known and vehicle_state_known with ALTER TABLE ... VALIDATE CONSTRAINT. New and modified rows are checked immediately. Schedule index creation outside peak hours.
+
+Apply 20261219130005_limits.sql after the previous migration. Fixed-window counters shared across application instances. No raw tokens or addresses.

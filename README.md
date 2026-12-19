@@ -60,3 +60,7 @@ Use fictional learner records for demos. Keep credentials, signatures and identi
 Use a linked learner with an active enrollment and credits. In Operations, verify shifts and qualifications and mark only instructors who opt into woman instructor requests. In the planner choose Monday, 07:00 IST and the preference. If the time is full, choose a later opening or watch that time on the dashboard. A watch never books automatically. Lesson reminders appear in the dashboard from 24 hours before the start.
 
 Run `node scripts/rush-check.cjs` against a disposable local PostgreSQL cluster with the anon, authenticated and service_role roles, using a database administrator with permission to create databases and assume authenticated. The script uses 127.0.0.1, PGPORT, PGUSER and standard PostgreSQL authentication. It creates and drops its own database and races 15 independent sessions for four instructor slots with one sickness and one unavailable car.
+
+## Request limits
+
+The API proxy needs the migrated database. On Vercel it uses the platform client IP. On other hosts set FIRSTGEAR_TRUSTED_IP_HEADER only to a header overwritten by your reverse proxy, and block direct origin access. Without a trusted address the fallback groups API calls by bearer credential, with shared budgets for anonymous requests and signing. Use upstream protection for traffic spikes and configure Supabase Auth limits separately.

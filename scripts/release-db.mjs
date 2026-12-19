@@ -26,6 +26,7 @@ const steps = [
   ["20261219130002_compliance", "to_regprocedure('public.vehicle_eligible(jsonb,timestamptz)')"],
   ["20261219130003_delivery", "to_regclass('public.notifications_pending_due')"],
   ["20261219130004_integrity", "to_regclass('public.booking_student_interval')"],
+  ["20261219130005_limits", "to_regclass('firstgear_private.api_limits')"],
 ];
 
 const preflight = `
