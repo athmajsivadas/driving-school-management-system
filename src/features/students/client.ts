@@ -10,6 +10,13 @@ export type LL = {
   expiresOn: string | null;
 };
 export type Directory = {
+  admin: boolean;
+  readiness: {
+    studentId: string;
+    score: number;
+    total: number;
+    ready: boolean;
+  }[];
   students: Student[];
   courses: Course[];
   enquiries: (Omit<Enquiry, "contact" | "status"> & {
@@ -20,7 +27,23 @@ export type Directory = {
   licences: LL[];
 };
 export type Profile = {
+  guardians: { id: string; name: string; linked: boolean }[] | null;
   student: Student;
+  review: { rating: number; feedback: string } | null;
+  history:
+    | {
+        id: string;
+        source: string;
+        status: string;
+        notes: string;
+        trial: boolean;
+        timing: string;
+        createdAt: string;
+        followUpAt: string | null;
+        convertedAt: string | null;
+        course: string;
+      }[]
+    | null;
   enrollments: {
     id: string;
     terms: Course;
@@ -31,7 +54,13 @@ export type Profile = {
   }[];
   licence: LL | null;
   lessons: Lesson[];
-  documents: { id: string; kind: string; verifiedAt: string | null }[];
+  documents: {
+    id: string;
+    kind: string;
+    verifiedAt: string | null;
+    enrollmentId: string | null;
+    createdAt: string;
+  }[];
   tests: {
     id: string;
     startsAt: string;

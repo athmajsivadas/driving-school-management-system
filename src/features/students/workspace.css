@@ -1,0 +1,129 @@
+.fg-students {
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+.fg-students :is(button, a, summary, input, select, textarea):focus-visible {
+  outline: 3px solid #ea580c;
+  outline-offset: 3px;
+}
+.fg-students :is(button, a, summary) {
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.fg-students :is(input, select, textarea, button) {
+  min-width: 0;
+  max-width: 100%;
+}
+.fg-students input:is([type="checkbox"], [type="radio"]) {
+  display: inline-block;
+  flex-shrink: 0;
+  min-height: 20px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  margin: 0;
+  accent-color: #ea580c;
+}
+.fg-students :is(label, article) {
+  margin-top: 0;
+}
+.fg-students label:has(input:is([type="checkbox"], [type="radio"])) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.fg-students header {
+  border-radius: 16px;
+  padding: 18px 24px;
+}
+.fg-students h1 {
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.fg-students .fg-hero {
+  background: linear-gradient(110deg, #0f172a, #1e3355);
+  padding: 26px;
+  border: 0;
+}
+.fg-students :is(.fg-hero, .bg-slate-900) p {
+  color: #e2e8f0;
+}
+.fg-students .bg-orange-500 {
+  background: #f97316;
+  border-color: #f97316;
+  color: #0f172a;
+}
+.fg-students .bg-orange-500:hover {
+  background: #fb923c;
+}
+.fg-students fieldset label {
+  border: 1px solid #e2e8f0;
+  padding: 10px;
+  border-radius: 10px;
+  margin: 6px 0;
+}
+.fg-students fieldset label:has(:checked) {
+  background: #fff7ed;
+  border-color: #f97316;
+}
+.fg-students nav button[aria-pressed="true"] {
+  background: #0f172a;
+  color: white;
+  border-color: #0f172a;
+}
+.fg-students summary {
+  padding: 10px 0;
+  min-height: 44px;
+}
+.fg-students :is(main, section, article, details, fieldset, form, div, label) {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .fg-students {
+    padding: 8px;
+  }
+  .fg-students main {
+    padding: 8px 0;
+  }
+  .fg-students section,
+  .fg-students header,
+  .fg-students article {
+    padding: 14px;
+  }
+  .fg-students nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .fg-students nav button {
+    flex-shrink: 0;
+  }
+  .fg-students input,
+  .fg-students select {
+    font-size: 16px;
+  }
+}
+@media print {
+  body:has(.fg-report) * {
+    visibility: hidden;
+  }
+  .fg-students .fg-report,
+  .fg-students .fg-report * {
+    visibility: visible;
+  }
+  .fg-students .fg-report {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    box-shadow: none;
+    border: 0;
+  }
+  .fg-report button {
+    display: none;
+  }
+  .fg-report h3.print\:block {
+    display: block;
+  }
+}

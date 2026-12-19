@@ -34,6 +34,56 @@ export function Timeline({
         Licence · {l?.stage ?? "Documents"}
       </h2>
       {notice}
+      <ol className="grid gap-2 sm:grid-cols-5">
+        {["Documents", "Applied", "Issued", "Scheduled", "Passed"].map(
+          (step, i) => {
+            const position = [
+              "Documents",
+              "Applied",
+              "Issued",
+              "Scheduled",
+              "Passed",
+            ].indexOf(
+              l?.stage === "Further training"
+                ? "Issued"
+                : (l?.stage ?? "Documents"),
+            );
+            return (
+              <li
+                key={step}
+                aria-current={i === position ? "step" : undefined}
+                className={
+                  "rounded-lg border p-3 text-sm font-semibold " +
+                  (i === position
+                    ? "border-orange-400 bg-orange-50"
+                    : i < position
+                      ? "bg-emerald-50 text-emerald-900"
+                      : "text-slate-500")
+                }
+              >
+                {i < position ? "✓" : i + 1} · {step}
+              </li>
+            );
+          },
+        )}
+      </ol>
+      {t && l?.stage !== "Passed" && (
+        <div
+          className={
+            "rounded-xl p-4 " +
+            (t.daysRemaining <= 30 ? "bg-amber-100" : "bg-slate-100")
+          }
+        >
+          <h3>
+            {t.daysRemaining === 0
+              ? "Learner licence expired"
+              : t.daysRemaining + " days until expiry"}
+          </h3>
+          <p>
+            Test window · {t.eligibleOn} to before {t.until}
+          </p>
+        </div>
+      )}
       {t && (
         <>
           <p>
@@ -87,6 +137,48 @@ export function Timeline({
           </Field>
           <button className={primary} disabled={busy}>
             Update licence
+          </button>
+        </form>
+      )}
+      {p.review && (
+        <article>
+          <h3>Course review · {p.review.rating}/5</h3>
+          <p>{p.review.feedback}</p>
+        </article>
+      )}
+      {next?.result === "pass" && !staff && !p.review && (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            void run(async () => {
+              await api("students/reviews", {
+                studentId,
+                rating: Number(f.get("rating")),
+                feedback: f.get("feedback"),
+              });
+              reload();
+            }, "Review received");
+          }}
+        >
+          <Field label="How was your training?">
+            <select name="rating" required defaultValue="">
+              <option disabled value="">
+                Rate your experience
+              </option>
+              {[5, 4, 3, 2, 1].map((n) => (
+                <option key={n} value={n}>
+                  {n}/5
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Feedback">
+            <textarea name="feedback" maxLength={1500} />
+          </Field>
+          <button className={primary} disabled={busy}>
+            Submit review
           </button>
         </form>
       )}

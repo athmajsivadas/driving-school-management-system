@@ -1,4 +1,5 @@
 "use client";
+import { Printer } from "lucide-react";
 import { useState } from "react";
 import {
   RadarChart,
@@ -19,9 +20,17 @@ import {
   grid,
 } from "../students/ui";
 export type Progress = ReturnType<typeof progress>;
-export function Report({ value: p }: { value: Progress }) {
+export function Report({ value: p, name }: { value: Progress; name: string }) {
   return (
-    <section className={panel}>
+    <section className={panel + " fg-report"}>
+      <h3 className="hidden print:block">FirstGear · {name}</h3>
+      <button
+        className="float-right flex items-center gap-2 print:hidden"
+        onClick={() => window.print()}
+      >
+        <Printer size={16} />
+        Print / save PDF
+      </button>
       <h2 className="text-2xl font-semibold">
         Driving progress · {p.percentage}%
       </h2>
@@ -68,6 +77,34 @@ export function Report({ value: p }: { value: Progress }) {
           </ol>
         </>
       )}
+      {p.trends.some((t) => t.ratings.length > 1) && (
+        <div>
+          <h3>Skill history · latest eight ratings</h3>
+          {p.trends
+            .filter((t) => t.ratings.length > 1)
+            .map(({ skill, ratings }) => (
+              <div
+                key={skill}
+                className="flex flex-wrap items-end justify-between gap-3 border-b py-3"
+              >
+                <span>
+                  {skill} · {ratings[0]} → {ratings.at(-1)} / 5
+                </span>
+                <div className="flex h-14 items-end gap-1">
+                  {ratings.slice(-8).map((n, i) => (
+                    <span
+                      key={i}
+                      className="w-6 rounded-t bg-orange-300 text-center text-xs text-slate-950"
+                      style={{ height: Math.max(16, n * 11) }}
+                    >
+                      {n}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+        </div>
+      )}
       {p.recommendations.map((x) => (
         <p key={x} className="text-amber-800">
           {x}
@@ -83,7 +120,7 @@ export function LinkedProgress({ studentId }: { studentId: string }) {
   return data ? (
     <article>
       <h1 className="mb-4 text-2xl font-semibold">{data.name}</h1>
-      <Report value={data} />
+      <Report value={data} name={data.name} />
     </article>
   ) : (
     state
@@ -94,14 +131,18 @@ export function Attendance({
   minutes,
   onComplete,
   reportAbsence,
+  completed = false,
+  draft,
 }: {
   bookingId: string;
   minutes: number;
   onComplete: () => void;
-  reportAbsence: (bookingId: string) => Promise<void>;
+  completed?: boolean;
+  reportAbsence?: (bookingId: string) => Promise<void>;
+  draft?: { present: boolean; assessments?: Mark[] } | null;
 }) {
-  const [marks, set] = useState<Mark[]>([]),
-    [present, attend] = useState(true);
+  const [marks, set] = useState<Mark[]>(draft?.assessments ?? []),
+    [present, attend] = useState(draft?.present ?? true);
   const { notice, busy, run } = useAction();
   const [requestKey] = useState(() => crypto.randomUUID());
   return (
@@ -111,40 +152,73 @@ export function Attendance({
         e.preventDefault();
         const fields = new FormData(e.currentTarget);
         void run(async () => {
-          if (present) {
+          if (completed) {
+            if (!marks.length)
+              throw Error("Rate at least one practised skill.");
+            await api(
+              "students/assessments",
+              { bookingId, assessments: marks },
+              requestKey,
+            );
+          } else if (present) {
             const payload = completion.parse({
               actualMinutes: Number(fields.get("minutes")),
               assessments: marks,
             });
-            await api(
-              "bookings/" + bookingId + "/complete",
-              payload,
-              requestKey,
-            );
-          } else await reportAbsence(bookingId);
+            if (!reportAbsence)
+              await api("students/assessment-drafts", {
+                bookingId,
+                present,
+                ...payload,
+              });
+            else
+              await api(
+                "bookings/" + bookingId + "/complete",
+                payload,
+                requestKey,
+              );
+          } else if (reportAbsence) await reportAbsence(bookingId);
+          else
+            await api("students/assessment-drafts", {
+              bookingId,
+              present: false,
+            });
           onComplete();
         });
       }}
     >
       <h2 className="text-2xl font-semibold">Lesson assessment</h2>
       {notice}
-      <Field label="Attendance">
-        <select onChange={(e) => attend(e.target.value === "Present")}>
-          <option>Present</option>
-          <option>Absent</option>
-        </select>
-      </Field>
-      {present && (
+      {!completed && !reportAbsence && (
+        <p>
+          Private draft only. Final attendance, credits and teaching time are
+          handled by the booking service.
+        </p>
+      )}
+      {!completed && (
+        <Field label="Attendance">
+          <select
+            value={present ? "Present" : "Absent"}
+            onChange={(e) => attend(e.target.value === "Present")}
+          >
+            <option>Present</option>
+            <option>Absent</option>
+          </select>
+        </Field>
+      )}
+      {(completed || present) && (
         <>
-          <Field label="Actual teaching minutes">
-            <input
-              name="minutes"
-              required
-              type="number"
-              min={1}
-              defaultValue={minutes}
-            />
-          </Field>
+          {!completed && (
+            <Field label="Actual teaching minutes">
+              <input
+                name="minutes"
+                required
+                type="number"
+                min={1}
+                defaultValue={minutes}
+              />
+            </Field>
+          )}
           {skills.map((skill) => {
             const mark = marks.find((m) => m.skill === skill);
             return (
@@ -194,7 +268,11 @@ export function Attendance({
         </>
       )}
       <button className={primary} disabled={busy}>
-        Record attendance
+        {completed
+          ? "Publish assessment"
+          : reportAbsence
+            ? "Record attendance"
+            : "Save assessment draft"}
       </button>
     </form>
   );

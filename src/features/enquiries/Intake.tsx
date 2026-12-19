@@ -1,4 +1,5 @@
 "use client";
+import { Configure } from "../courses/Configure";
 import { useState } from "react";
 import { Search, Plus, ArrowRight } from "lucide-react";
 import {
@@ -26,6 +27,8 @@ export function Intake(props: Props) {
   const [query, search] = useState(""),
     [status, filter] = useState(""),
     [listing, list] = useState(false);
+  const [dueOnly, due] = useState(false);
+  const [openOnly, open] = useState(false);
   const [draft, edit] = useState<Enquiry>(),
     [step, go] = useState(0),
     [units, quantity] = useState(1);
@@ -70,7 +73,19 @@ export function Intake(props: Props) {
     quantity(1);
   }
   const chosen = courses.find((c) => c.id === draft?.courseId);
-  const results = filterRows<(typeof rows)[number]>(rows, query, status);
+  const pending = enquiries.filter(
+    (x) => !["Converted", "Not Interested"].includes(x.status),
+  );
+  const overdue = new Set(
+    pending
+      .filter((x) => x.followUpAt && Date.parse(x.followUpAt) <= Date.now())
+      .map((x) => x.id),
+  );
+  const results = filterRows<(typeof rows)[number]>(rows, query, status).filter(
+    (x) =>
+      (!openOnly || !["Converted", "Not Interested"].includes(x.status)) &&
+      (!dueOnly || (x.lead && overdue.has(x.lead.id))),
+  );
   const terms =
     chosen &&
     draft &&
@@ -99,6 +114,135 @@ export function Intake(props: Props) {
         </button>
       </header>
       {notice}
+      {!draft && (
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[
+            ["Open enquiries", pending.length],
+            ["Follow-ups due", overdue.size],
+            [
+              "Active learners",
+              students.filter((s) => s.status === "active").length,
+            ],
+            [
+              "Converted",
+              enquiries.filter((x) => x.status === "Converted").length,
+            ],
+          ].map(([label, value], i) => (
+            <button
+              key={label}
+              className="rounded-xl border bg-white p-4 text-left hover:border-orange-500"
+              onClick={() => {
+                open(i === 0);
+                due(i === 1);
+                list(i === 2);
+                filter(i === 2 ? "active" : i === 3 ? "Converted" : "");
+                search("");
+              }}
+            >
+              <span className="text-sm text-slate-600">{label}</span>
+              <span
+                className={
+                  "block text-3xl font-bold " +
+                  (i === 1 && value ? "text-orange-700" : "")
+                }
+              >
+                {value}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {!draft && (
+        <details className={panel}>
+          <summary className="cursor-pointer font-semibold">
+            Licence register · {licences.length} applications
+          </summary>
+          {students
+            .filter(
+              (s) =>
+                s.status === "active" ||
+                licences.some((l) => l.studentId === s.id),
+            )
+            .map((s) => {
+              const ll = licences.find((l) => l.studentId === s.id),
+                dates = ll?.issuedOn
+                  ? timeline(ll.issuedOn, ll.expiresOn)
+                  : null;
+              return (
+                <button
+                  key={s.id}
+                  className="flex w-full flex-wrap justify-between gap-2 text-left"
+                  onClick={() => props.openStudent(s.id)}
+                >
+                  <span>
+                    {s.name} ·{" "}
+                    {ll?.stage ??
+                      (s.hasDL
+                        ? "Licence holder"
+                        : s.hasLL
+                          ? "Record issue date"
+                          : "Documents pending")}
+                  </span>
+                  {dates && ll?.stage !== "Passed" && (
+                    <span>
+                      {dates.alert ||
+                        (dates.eligible
+                          ? "Eligible now"
+                          : "Eligible " + dates.eligibleOn)}{" "}
+                      · Expires {dates.until}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+        </details>
+      )}
+      {!draft && data.admin && <Configure courses={courses} reload={reload} />}
+      {openOnly && (
+        <button className={button} onClick={() => open(false)}>
+          Showing open enquiries · Clear
+        </button>
+      )}
+      {dueOnly && (
+        <button className={button} onClick={() => due(false)}>
+          Showing due follow-ups · Clear
+        </button>
+      )}
+      {!draft && (
+        <details className={panel}>
+          <summary className="cursor-pointer font-semibold">
+            Theory readiness · {data.readiness.filter((x) => x.ready).length}{" "}
+            ready
+          </summary>
+          <p>
+            Latest practice score against the school target. Learners without an
+            attempt are unassessed.
+          </p>
+          {students
+            .filter((s) => s.status === "active")
+            .map((s) => {
+              const test = data.readiness.find((x) => x.studentId === s.id);
+              return (
+                <button
+                  key={s.id}
+                  className="flex w-full justify-between gap-2 text-left"
+                  onClick={() => props.openStudent(s.id)}
+                >
+                  {s.name}
+                  <span>
+                    {test
+                      ? test.score +
+                        "/" +
+                        test.total +
+                        " · " +
+                        (test.ready ? "Ready" : "Keep practising")
+                      : "Unassessed"}
+                  </span>
+                </button>
+              );
+            })}
+        </details>
+      )}
       {!courses.length && <p>Configure courses before registering students.</p>}
       {draft && (
         <form
@@ -145,6 +289,28 @@ export function Intake(props: Props) {
             {step + 1} / 3 ·{" "}
             {["Contact & enquiry", "Choose course", "Confirm enrollment"][step]}
           </h2>
+          <progress
+            aria-label="Enrollment steps"
+            className="w-full accent-orange-500"
+            max={3}
+            value={step + 1}
+          />
+          {step === 2 && (
+            <div className="rounded-xl bg-slate-50 p-4">
+              <h3>
+                {draft.contact.name} · {draft.contact.phone}
+              </h3>
+              <p>
+                {draft.contact.email} · Pickup{" "}
+                {draft.contact.pickupLocation || "not requested"} ·{" "}
+                {draft.timing || "Flexible"}
+              </p>
+              <p>
+                After enrollment, open Documents to collect proof and the signed
+                agreement.
+              </p>
+            </div>
+          )}
           {!step && (
             <>
               <div className={grid}>
@@ -372,6 +538,8 @@ export function Intake(props: Props) {
               key={name}
               className={listing === !!i ? primary : button}
               onClick={() => {
+                open(false);
+                due(false);
                 list(!!i);
                 filter("");
               }}
@@ -391,7 +559,11 @@ export function Intake(props: Props) {
             aria-label="Filter by status"
             className={button}
             value={status}
-            onChange={(e) => filter(e.target.value)}
+            onChange={(e) => {
+              open(false);
+              due(false);
+              filter(e.target.value);
+            }}
           >
             <option value="">All statuses</option>
             {(listing
@@ -417,8 +589,14 @@ export function Intake(props: Props) {
               </button>{" "}
               · {r.phone}
               <p className="text-sm text-slate-600">
-                {r.status}{" "}
-                {r.lead && courses.find((c) => c.id === r.lead?.courseId)?.name}{" "}
+                {r.lead && overdue.has(r.lead.id) && (
+                  <span className="rounded-full bg-amber-100 px-2 py-1 text-amber-900">
+                    Follow up due
+                  </span>
+                )}{" "}
+                {r.status} {r.lead?.trial && " · Trial requested · "}
+                {r.lead &&
+                  courses.find((c) => c.id === r.lead?.courseId)?.name}{" "}
                 {r.lead?.followUpAt &&
                   " · Follow up " + local(r.lead.followUpAt)}
               </p>

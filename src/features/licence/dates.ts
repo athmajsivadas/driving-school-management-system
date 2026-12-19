@@ -23,6 +23,8 @@ export function timeline(
   const days = (Date.parse(until) - Date.parse(today)) / 86400000;
   return {
     eligibleOn,
+    daysRemaining: Math.max(0, days),
+    until,
     expiry,
     discrepancy: !!recorded && recorded !== expiry,
     alert:

@@ -11,6 +11,16 @@ create table documents (
 );
 create index on documents(student_id);
 -- Second phase after shared bookings, lesson_credits, instructors, notifications and request_log.
+create table course_reviews (
+ student_id uuid primary key references students(id),rating int not null check(rating between 1 and 5),
+ feedback text not null, created_at timestamptz default now()
+);
+alter table course_reviews enable row level security;
+create table training_drafts(
+ booking_id uuid references bookings(id), author_id uuid references profiles(id),
+ payload jsonb not null,updated_at timestamptz default now(),primary key(booking_id,author_id)
+);
+alter table training_drafts enable row level security;
 create table assessments (
  id uuid primary key default gen_random_uuid(), created_at timestamptz default now(),
  booking_id uuid not null references bookings(id), skill text not null, rating int check(rating between 1 and 5) not null,
@@ -46,6 +56,19 @@ declare
 begin
  select role into who from profiles where id=actor;
  if who is null then raise exception 'DENIED'; end if;
+ if op in ('draft','assess') then
+ bid:=(body->>'bookingId')::uuid;
+ if not exists(select 1 from bookings b join instructors i on i.id=b.instructor_id
+ where b.id=bid and b.status=case when op='draft' then 'confirmed' else 'completed' end and (who='admin' or (who='instructor' and i.profile_id=actor))) then raise exception 'DENIED'; end if;
+ end if;
+ if op='access' then
+ return jsonb_build_object('role',who,'assigned',(select coalesce(jsonb_agg(jsonb_build_object('id',b.id,'name',s.name,'kind',b.kind,'startsAt',b.starts_at,'endsAt',b.ends_at,'status',b.status,'draft',d.payload) order by b.starts_at),'[]')
+ from bookings b join students s on b.student_id=s.id join instructors i on i.id=b.instructor_id left join training_drafts d on d.booking_id=b.id and d.author_id=actor
+ where (b.status='confirmed' or (b.status='completed' and not exists(select 1 from assessments a where a.booking_id=b.id))) and (who='admin' or (who='instructor' and i.profile_id=actor))),'students',(select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'name',s.name) order by s.name),'[]') from students s
+ where (who='learner' and s.profile_id=actor) or (who='guardian' and exists(select 1 from guardian_links g where g.guardian_id=actor and g.student_id=s.id))
+ or (who='instructor' and exists(select 1 from instructors i join bookings b on b.instructor_id=i.id where i.profile_id=actor and b.student_id=s.id and b.status in ('confirmed','scheduled','reserved')))));
+ end if;
+ if op in ('course','guardian') and who<>'admin' then raise exception 'DENIED'; end if;
  if op='progress' then
   if not (who in ('admin','staff')
     or (who='guardian' and exists(select 1 from guardian_links where guardian_id=actor and student_id=sid))
@@ -57,9 +80,11 @@ begin
    'lessons',(select coalesce(jsonb_agg(jsonb_build_object('id',b.id,'enrollmentId',b.enrollment_id,'kind',b.kind,'startsAt',b.starts_at,'endsAt',b.ends_at,'status',b.status,'vehicleId',null,
    'assessments',(select coalesce(jsonb_agg(jsonb_build_object('skill',a.skill,'rating',a.rating,'notes',a.notes)),'[]') from assessments a where a.booking_id=b.id))),'[]') from bookings b where b.student_id=sid and b.status='completed'));
  end if;
- if who not in ('admin','staff') and not (who='learner' and op in ('profile','upload','download','start','submit','attempts') and exists(select 1 from students where id=sid and profile_id=actor)) then raise exception 'DENIED'; end if;
+ if op not in ('draft','assess') and who not in ('admin','staff') and not (who='learner' and op in ('profile','upload','download','start','submit','attempts','review','feedback') and exists(select 1 from students where id=sid and profile_id=actor)) then raise exception 'DENIED'; end if;
  if op='directory' then
  return jsonb_build_object(
+ 'admin',who='admin',
+ 'readiness',(select coalesce(jsonb_agg(jsonb_build_object('studentId',a.student_id,'score',a.score,'total',a.total,'ready',a.score*100>=a.total*a.threshold)),'[]') from (select distinct on (student_id) * from test_attempts where submitted_at is not null order by student_id,submitted_at desc) a),
  'students',(select coalesce(jsonb_agg(to_jsonb(s) order by created_at desc),'[]') from students s),
  'enquiries',(select coalesce(jsonb_agg(to_jsonb(q) order by created_at desc),'[]') from enquiries q),
  'courses',(select jsonb_agg(to_jsonb(k) order by price_paise) from courses k),
@@ -67,19 +92,22 @@ begin
  elsif op='profile' then
  if not exists(select 1 from students where id=sid) then raise exception 'MISSING'; end if;
  return jsonb_build_object(
+ 'guardians',case when who='admin' then (select coalesce(jsonb_agg(jsonb_build_object('id',g.id,'name',g.display_name,'linked',exists(select 1 from guardian_links gl where gl.guardian_id=g.id and gl.student_id=sid)) order by g.display_name),'[]') from profiles g where g.role='guardian') end,
+ 'history',case when who in ('admin','staff') then (select coalesce(jsonb_agg(jsonb_build_object('id',q.id,'source',q.source,'status',q.status,'notes',q.notes,'trial',q.trial,'timing',q.timing,'createdAt',q.created_at,'followUpAt',q.follow_up_at,'convertedAt',q.converted_at,'course',cat.name) order by q.created_at desc),'[]') from enquiries q join courses cat on cat.id=q.course_id where q.student_id=sid) end,
+ 'review',(select jsonb_build_object('rating',rating,'feedback',feedback) from course_reviews where student_id=sid),
  'student',(select to_jsonb(s) from students s where id=sid),
  'enrollments',(select coalesce(jsonb_agg(to_jsonb(n)||jsonb_build_object('terms',coalesce(nullif(n.terms,'{}'::jsonb),(select to_jsonb(cat) from courses cat where cat.id=n.course_id)),'availableCredits',(select count(*) from lesson_credits where enrollment_id=n.id and state='available')) order by created_at desc),'[]') from enrollments n where student_id=sid),
  'lessons',(select coalesce(jsonb_agg(jsonb_build_object('id',b.id,'enrollmentId',b.enrollment_id,'kind',b.kind,'startsAt',b.starts_at,'endsAt',b.ends_at,'status',b.status,'vehicleId',b.vehicle_id,
  'assessments',(select coalesce(jsonb_agg(jsonb_build_object('skill',a.skill,'rating',a.rating,'notes',a.notes)),'[]') from assessments a where a.booking_id=b.id)) order by starts_at desc),'[]') from bookings b where b.student_id=sid),
- 'documents',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'kind',kind,'verifiedAt',verified_at) order by created_at desc),'[]') from documents where student_id=sid),
+ 'documents',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'kind',kind,'verifiedAt',verified_at,'enrollmentId',enrollment_id,'createdAt',created_at) order by created_at desc),'[]') from documents where student_id=sid),
  'licence',(select to_jsonb(v) from licences v where student_id=sid),
  'tests',(select coalesce(jsonb_agg(to_jsonb(t)||jsonb_build_object('startsAt',b.starts_at) order by attempt_number desc),'[]') from rto_tests t join licences v on v.id=t.licence_id join bookings b on b.id=t.booking_id where v.student_id=sid),
- 'notifications',(select coalesce(jsonb_agg(message),'[]') from notifications where recipient_id=actor and due_at<=now() and who='learner'));
+ 'notifications',(select coalesce(jsonb_agg(message),'[]') from notifications where recipient_id=actor and due_at<=now() and who='learner' and (event_key not like 'll:%' or (due_at at time zone 'Asia/Kolkata')::date=(now() at time zone 'Asia/Kolkata')::date)));
  elsif op='download' then
  select to_jsonb(storage_path) into result_data from documents where student_id=sid and id=(body->>'id')::uuid;
  if result_data is null then raise exception 'MISSING'; end if;
  return result_data;
- elsif op='attempts' then return school_exam(sid,op,body);
+ elsif op in ('attempts','review') then return school_exam(sid,op,body);
  end if;
  if nullif(request_key_in,'') is null then raise exception 'INVALID'; end if;
  perform pg_advisory_xact_lock(hashtextextended(actor::text||request_key_in,0));
@@ -89,6 +117,43 @@ begin
  return prior.response;
  end if;
  case op
+ when 'feedback' then
+ if who<>'learner' then raise exception 'DENIED'; end if;
+ if not exists(select 1 from licences where student_id=sid and stage='Passed') then raise exception 'INVALID'; end if;
+ insert into course_reviews(student_id,rating,feedback) values(sid,(body->>'rating')::int,body->>'feedback') on conflict do nothing;
+ if not found then raise exception 'CONFLICT'; end if;
+ result_data:='true';
+ when 'assess' then
+ perform 1 from bookings where id=bid and status='completed' for update;
+ if not found or exists(select 1 from assessments where booking_id=bid) then raise exception 'CONFLICT'; end if;
+ insert into assessments(booking_id,skill,rating,notes)
+ select bid,x->>'skill',(x->>'rating')::int,x->>'notes' from jsonb_array_elements(body->'assessments') x;
+ delete from training_drafts where booking_id=bid;
+ result_data:='true';
+ when 'draft' then
+ perform 1 from bookings where id=bid and status='confirmed' for update;
+ if not found then raise exception 'CONFLICT'; end if;
+ insert into training_drafts(booking_id,author_id,payload) values(bid,actor,body)
+ on conflict(booking_id,author_id) do update set payload=excluded.payload,updated_at=now();
+ result_data:='true';
+ when 'guardian' then
+ perform 1 from students where id=sid for update;
+ if not found or not exists(select 1 from profiles where id=(body->>'guardianId')::uuid and role='guardian') then raise exception 'MISSING'; end if;
+ if (body->>'linked')::boolean then
+ insert into guardian_links(guardian_id,student_id) values((body->>'guardianId')::uuid,sid) on conflict do nothing;
+ else delete from guardian_links where guardian_id=(body->>'guardianId')::uuid and student_id=sid;
+ end if;
+ result_data:='true';
+ when 'course' then
+ select * into c from courses where id=cid for update;
+ if not found then raise exception 'MISSING'; end if;
+ if c.price_paise<>(body->>'originalPrice')::int or (c.per_lesson and (body->>'practicalCount')::int<>1) then raise exception 'CONFLICT'; end if;
+ -- Some planner fixtures predate snapshots. Preserve their original catalogue details.
+ update enrollments set terms=to_jsonb(c) where course_id=cid and terms='{}'::jsonb;
+ update courses set price_paise=(body->>'pricePaise')::int,practical_count=(body->>'practicalCount')::int,
+ duration_minutes=(body->>'durationMinutes')::int,simulator_count=(body->>'simulatorCount')::int,
+ benefits=body->>'benefits' where id=cid;
+ result_data:='true';
  when 'enquiry' then
  eid:=(body->>'id')::uuid;
  if eid is not null then
@@ -110,7 +175,7 @@ begin
  when 'enroll' then
  select * into e from enquiries where id=(body->>'enquiryId')::uuid for update;
  if not found then raise exception 'MISSING'; end if;
- if e.converted_at is not null then raise exception 'CONFLICT'; end if;
+ if e.converted_at is not null or lower(e.status)='converted' then raise exception 'CONFLICT'; end if;
  sid:=e.student_id;
  perform 1 from students where id=sid for update;
  select * into c from courses where id=cid for share;
@@ -125,6 +190,7 @@ begin
  update enquiries set converted_at=now(),status='Converted',course_id=cid where id=e.id;
  result_data:=jsonb_build_object('studentId',sid,'enrollmentId',eid,'availableCredits',c.practical_count*units);
  when 'finish' then
+ if exists(select 1 from lesson_credits where enrollment_id=(body->>'id')::uuid and state='reserved') then raise exception 'CONFLICT'; end if;
  update enrollments set status='completed' where id=(body->>'id')::uuid and student_id=sid and status='active';
  if not found then raise exception 'CONFLICT'; end if;
  update students set status='completed' where id=sid and not exists(select 1 from enrollments where student_id=sid and status='active');
@@ -137,6 +203,17 @@ begin
  values(sid,body->>'stage',(body->>'issuedOn')::date,(body->>'expiresOn')::date)
  on conflict(student_id) do update set stage=excluded.stage,issued_on=excluded.issued_on,expires_on=excluded.expires_on returning id into lid;
  update students set has_ll=(body->>'stage'='Issued') where id=sid;
+ delete from notifications where event_key like 'll:'||lid::text||':%' and sent_at is null;
+ if body->>'stage'='Issued' then
+ select * into l from licences where id=lid;
+ insert into notifications(recipient_id,event_key,due_at,message)
+ select p.id,'ll:'||lid::text||':'||l.issued_on::text||':'||d.days,
+ ((least(l.expires_on,(l.issued_on+interval '6 months')::date)-d.days)+time '08:00') at time zone 'Asia/Kolkata',
+ case when p.role='learner' then 'Your learner licence' else 'Learner licence for '||s.name end ||
+ case when d.days=0 then ' expires today.' else ' expires in '||d.days||' days.' end
+ from students s join profiles p on (p.id=s.profile_id or p.role in ('staff','admin')) cross join (values (30),(7),(1),(0)) d(days)
+ where s.id=sid and least(l.expires_on,(l.issued_on+interval '6 months')::date)-d.days >= (now() at time zone 'Asia/Kolkata')::date;
+ end if;
  result_data:=jsonb_build_object('licenceId',lid);
  when 'rto' then
  select * into l from licences where id=(body->>'licenceId')::uuid for update;
@@ -157,6 +234,10 @@ begin
  where t.id=(body->>'id')::uuid and t.licence_id=l.id and t.result is null and b.id=t.booking_id and b.ends_at<=now() and b.status<>'cancelled';
  if not found then raise exception 'CONFLICT'; end if;
  update licences set stage=case when body->>'result'='pass' then 'Passed' else 'Further training' end where id=l.id;
+ if body->>'result'='pass' then
+ update students set has_dl=true where id=sid;
+ delete from notifications where event_key like 'll:'||l.id::text||':%' and sent_at is null;
+ end if;
  insert into notifications(recipient_id,event_key,due_at,message)
  select profile_id,'result:'||(body->>'id'),now(),case when body->>'result'='pass' then 'Please review your experience. Consider a Refresher lesson next.' else 'Book extra training before scheduling a retest.' end from students where id=sid and profile_id is not null;
  result_data:='true';

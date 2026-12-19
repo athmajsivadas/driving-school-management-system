@@ -44,11 +44,16 @@ begin
  if not found then raise exception 'MISSING'; end if;
  if op='attempts' then
  return (select coalesce(jsonb_agg(jsonb_build_object('id',id,'score',score,'total',total,'submittedAt',submitted_at,'threshold',threshold,'ready',score*100>=total*threshold) order by submitted_at desc),'[]') from test_attempts where student_id=sid and submitted_at is not null);
+ elsif op='review' then
+ select * into a from test_attempts where student_id=sid and id=(body->>'id')::uuid and submitted_at is not null;
+ if not found then raise exception 'MISSING'; end if;
+ select jsonb_agg(x||jsonb_build_object('choice',t.choice)) into response from jsonb_array_elements(a.items) x join test_answers t on t.question_id=(x->>'id')::uuid where t.attempt_id=a.id;
+ return jsonb_build_object('score',a.score,'total',a.total,'ready',100*a.score>=a.total*a.threshold,'threshold',a.threshold,'review',response);
  elsif op='start' then
  select * into a from test_attempts where student_id=sid and submitted_at is null;
  if not found then
  insert into test_attempts(student_id,total,deadline,items,threshold)
- select sid,count(*),now()+interval '10 minutes',jsonb_agg(to_jsonb(q)),target from (select id,prompt,choices,topic,correct_choice from questions order by random() limit 10) q returning * into a;
+ select sid,count(*),now()+interval '10 minutes',jsonb_agg(to_jsonb(q)),target from (select id,prompt,choices,topic,correct_choice from questions where body->>'topic' is null or topic=body->>'topic' order by random() limit 10) q returning * into a;
  end if;
  return jsonb_build_object('id',a.id,'deadline',a.deadline,'items',(select jsonb_agg(x-'correct_choice') from jsonb_array_elements(a.items) x));
  elsif op='submit' then

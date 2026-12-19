@@ -1,7 +1,8 @@
 "use client";
 import { useRef, useState, type PointerEvent } from "react";
 import { kinds } from "./documents";
-import { api, type Profile } from "../students/client";
+import { rupees } from "../courses/catalogue";
+import { local, api, type Profile } from "../students/client";
 import { Field, primary, panel, button, useAction } from "../students/ui";
 export function Files({
   profile,
@@ -15,6 +16,10 @@ export function Files({
   const canvas = useRef<HTMLCanvasElement>(null),
     drawn = useRef(false);
   const [kind, choose] = useState<string>(kinds[0]);
+  const [selected, select] = useState("");
+  const agreement =
+    profile.enrollments.find((n) => n.id === selected) ??
+    profile.enrollments[0];
   const { run, busy, notice } = useAction(),
     studentId = profile.student.id;
   function draw(e: PointerEvent<HTMLCanvasElement>) {
@@ -42,12 +47,53 @@ export function Files({
     <section className={panel}>
       <h2 className="text-2xl font-semibold">Private documents</h2>
       {notice}
-      <p>
-        Missing ·{" "}
-        {kinds
-          .filter((k) => !profile.documents.some((d) => d.kind === k))
-          .join(", ") || "None"}
-      </p>
+      {profile.enrollments.length > 1 && (
+        <Field label="Enrollment agreement">
+          <select
+            value={agreement?.id}
+            onChange={(e) => {
+              clear();
+              select(e.target.value);
+            }}
+          >
+            {profile.enrollments.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.terms.name} · {n.id.slice(-5)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <ul>
+        {kinds.map((k) => {
+          const item = profile.documents.find(
+            (d) =>
+              d.kind === k &&
+              (k !== "Signature" || d.enrollmentId === agreement?.id),
+          );
+          return (
+            <li
+              className="flex flex-wrap justify-between gap-2 border-b py-2"
+              key={k}
+            >
+              {k}
+              <span
+                className={
+                  item?.verifiedAt ? "text-emerald-800" : "text-slate-600"
+                }
+              >
+                {item?.verifiedAt
+                  ? "Verified"
+                  : item
+                    ? "Pending review"
+                    : k === "Learner licence" && !profile.student.hasLL
+                      ? "When issued"
+                      : "Missing"}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -59,7 +105,7 @@ export function Files({
             if (kind === "Signature") {
               if (!profile.enrollments.length)
                 throw Error("Enroll before signing.");
-              body.set("enrollmentId", profile.enrollments[0].id);
+              body.set("enrollmentId", agreement.id);
               if (!drawn.current) throw Error("Sign inside the box first.");
               const blob = await new Promise<Blob | null>((resolve) =>
                 canvas.current!.toBlob(resolve),
@@ -93,8 +139,19 @@ export function Files({
           <>
             <p>
               Sign to confirm enrollment for {profile.student.name} ·{" "}
-              {profile.enrollments[0]?.terms.name ?? "pending course"}
+              {agreement?.terms.name ?? "pending course"}
+              {agreement && (
+                <span className="block">
+                  {rupees(agreement.pricePaise)} · {agreement.practicalCount}{" "}
+                  lessons of {agreement.terms.durationMinutes} minutes ·{" "}
+                  {agreement.terms.benefits}
+                </span>
+              )}
             </p>
+            <label>
+              <input type="checkbox" required key={agreement?.id} />I confirm
+              these enrollment details and agree to the course fee.
+            </label>
             <canvas
               aria-label="Sign enrollment here"
               width={720}
@@ -136,7 +193,8 @@ export function Files({
               }, "")
             }
           >
-            {d.kind}
+            {d.kind} · {local(d.createdAt)}{" "}
+            {d.enrollmentId && " · " + d.enrollmentId.slice(-5)}
           </button>
           {d.verifiedAt ? "Verified" : "Pending verification"}
           {staff && !d.verifiedAt && (

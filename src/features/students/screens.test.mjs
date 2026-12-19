@@ -90,11 +90,17 @@ render(
   }),
 );
 await screen.findByText("Welcome, Fictional student");
+await click(/Study road signs/);
+await click("Reveal");
+await screen.findByText("Stop");
+change("Practice topic", "Road signs");
 await click(/Start or resume/);
 await waitFor(() => assert.equal(screen.getAllByRole("radio").length, 30));
 fireEvent.click(screen.getAllByRole("radio")[0]);
 await click("Submit answers");
 await screen.findByText(/Score \d+ \/ 10/);
+await click("Review answers");
+await screen.findByText(/Road signs · \d+\/10/);
 await click("Documents");
 await screen.findByText("Private documents");
 cleanup();

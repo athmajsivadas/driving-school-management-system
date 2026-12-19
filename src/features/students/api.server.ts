@@ -1,3 +1,4 @@
+import { completion } from "../training/progress";
 import { z } from "zod";
 import { id } from "./model";
 import { enquiry, enrollment } from "../enquiries/model";
@@ -8,6 +9,48 @@ import { kinds } from "../enrollment/documents";
 const student = z.object({ studentId: id });
 const record = student.extend({ id });
 const post = {
+  "students/reviews": [
+    "feedback",
+    student
+      .extend({
+        rating: z.number().int().min(1).max(5),
+        feedback: z.string().trim().max(1500),
+      })
+      .strict(),
+  ],
+  "students/assessments": [
+    "assess",
+    completion
+      .pick({ assessments: true })
+      .extend({ bookingId: id })
+      .strict()
+      .refine((v) => v.assessments.length > 0),
+  ],
+  "students/assessment-drafts": [
+    "draft",
+    z.union([
+      completion.extend({ bookingId: id, present: z.literal(true) }),
+      z.object({ bookingId: id, present: z.literal(false) }).strict(),
+    ]),
+  ],
+  courses: [
+    "course",
+    z
+      .object({
+        courseId: id,
+        originalPrice: z.number().int().positive(),
+        pricePaise: z.number().int().min(1).max(20000000),
+        practicalCount: z.number().int().min(1).max(100),
+        durationMinutes: z.number().int().min(5).max(180),
+        simulatorCount: z.number().int().min(0).max(100),
+        benefits: z.string().trim().min(1).max(500),
+      })
+      .strict(),
+  ],
+  guardians: [
+    "guardian",
+    student.extend({ guardianId: id, linked: z.boolean() }).strict(),
+  ],
   enquiries: ["enquiry", enquiry],
   enrollments: ["enroll", enrollment],
   "enrollments/finish": ["finish", record],
@@ -19,7 +62,13 @@ const post = {
   ],
   "documents/verify": ["verify", record],
   "documents/download": ["download", record],
-  "examinations/start": ["start", student],
+  "examinations/start": [
+    "start",
+    student.extend({
+      topic: z.enum(["Road signs", "Traffic awareness"]).optional(),
+    }),
+  ],
+  "examinations/review": ["review", record],
   "examinations/submit": [
     "submit",
     record.extend({ answers: z.record(id, z.number().int().min(0).max(2)) }),
@@ -115,7 +164,8 @@ export function routes(backend: Backend) {
       if (request.method === "GET") {
         const [, sid, action] =
           /^students\/([^/]+)\/(progress|profile|attempts)$/.exec(path) ?? [];
-        if (path === "enquiries") data = await invoke("directory", {});
+        if (path === "students/access") data = await invoke("access", {});
+        else if (path === "enquiries") data = await invoke("directory", {});
         else if (action) {
           const input = student.parse({ studentId: sid });
           data = await invoke(action, input);

@@ -1,4 +1,5 @@
 "use client";
+import { GuardianLinks } from "../students/Access";
 import { useState } from "react";
 import { CalendarDays, MapPin } from "lucide-react";
 import {
@@ -31,11 +32,17 @@ function Details({ studentId, staff, book }: Props) {
     reload,
   } = useData<Profile>("students/" + studentId + "/profile");
   const { run, notice, busy } = useAction();
+  const [selection, pick] = useState("");
   const [tab, select] = useState("Overview");
   if (!p) return state;
   const s = p.student,
     active = p.enrollments.find((n) => n.status === "active"),
-    course = active ?? p.enrollments[0];
+    course =
+      (tab === "Progress"
+        ? p.enrollments.find((n) => n.id === selection)
+        : undefined) ??
+      active ??
+      p.enrollments[0];
   const next = p.lessons
     .filter(
       (x) =>
@@ -96,7 +103,7 @@ function Details({ studentId, staff, book }: Props) {
       </nav>
       {tab === "Overview" && (
         <>
-          <article className="space-y-4 rounded-2xl bg-slate-900 p-6 text-white">
+          <article className="fg-hero space-y-4 rounded-2xl bg-slate-900 p-6 text-white">
             <div className="flex gap-2 text-orange-400">
               <CalendarDays />
               Next lesson
@@ -123,6 +130,24 @@ function Details({ studentId, staff, book }: Props) {
               <p>No active course</p>
             )}
           </article>
+          {active && (
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {[
+                ["Credits available", active.availableCredits],
+                ["Course progress", summary.percentage + "%"],
+                ["Theory sessions", summary.theory],
+                [
+                  "Simulator",
+                  summary.simulator + " / " + active.terms.simulatorCount,
+                ],
+              ].map(([title, value]) => (
+                <div className={panel} key={title}>
+                  <span className="text-sm text-slate-600">{title}</span>
+                  <div className="text-2xl font-bold">{value}</div>
+                </div>
+              ))}
+            </div>
+          )}
           {p.notifications.map((n, i) => (
             <p key={i} className="rounded-xl bg-amber-50 p-3">
               {n}
@@ -139,6 +164,36 @@ function Details({ studentId, staff, book }: Props) {
             </article>
             {payments}
           </div>
+          {staff && p.history?.length ? (
+            <details className={panel}>
+              <summary className="cursor-pointer font-semibold">
+                Enquiry history · {p.history.length}
+              </summary>
+              {p.history.map((h) => (
+                <article key={h.id}>
+                  <h3>
+                    {h.course} · {h.source} · {h.status}
+                  </h3>
+                  <p>
+                    {local(h.createdAt)} {h.trial && " · Trial requested"}{" "}
+                    {h.timing}
+                  </p>
+                  <p>{h.notes}</p>
+                  {h.convertedAt ? (
+                    <p>Enrolled {local(h.convertedAt)}</p>
+                  ) : (
+                    h.followUpAt && <p>Follow up {local(h.followUpAt)}</p>
+                  )}
+                </article>
+              ))}
+            </details>
+          ) : null}
+          {staff && <GuardianLinks profile={p} reload={reload} />}
+          {staff && (
+            <a className={button} href={"/students/" + studentId}>
+              Open learner view
+            </a>
+          )}
         </>
       )}
       {tab === "Course" &&
@@ -204,7 +259,19 @@ function Details({ studentId, staff, book }: Props) {
         ))}
       {(tab === "Overview" || tab === "Progress") && (
         <>
-          <Report value={summary} />
+          {tab === "Progress" && p.enrollments.length > 1 && (
+            <label>
+              Progress by enrollment
+              <select value={course.id} onChange={(e) => pick(e.target.value)}>
+                {p.enrollments.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.terms.name} · {n.status} · {n.id.slice(-5)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <Report value={summary} name={s.name} />
           <Practice studentId={studentId} staff={staff} />
         </>
       )}

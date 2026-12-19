@@ -34,6 +34,26 @@ export type Lesson = {
   vehicleId: string | null;
   assessments: Mark[];
 };
+const drills: Record<Mark["skill"], string> = {
+  Steering:
+    "Steering · Repeat wide turns on the practice track with instructor feedback.",
+  "Clutch control":
+    "Clutch · Rehearse finding the bite point with your instructor.",
+  "Gear shifting":
+    "Gear changes · Practise smooth transitions on the training track.",
+  Braking: "Braking · Work on smooth stops at a marker under supervision.",
+  "Reverse parking":
+    "Parking · Practise reversing between cones with instructor guidance.",
+  "Hill start": "Hill start · Repeat supervised starts on the training slope.",
+  "Traffic awareness":
+    "Awareness · Identify hazards aloud during the next coached lesson.",
+  "Lane discipline":
+    "Lane position · Ask your instructor to review your position through bends.",
+  "Mirror usage":
+    "Mirrors · Rehearse the observation routine before each manoeuvre.",
+  "Road confidence":
+    "Confidence · Repeat a familiar route with your instructor.",
+};
 export function progress(history: Lesson[], total: number) {
   const done = history
     .filter((l) => l.status === "completed")
@@ -50,6 +70,10 @@ export function progress(history: Lesson[], total: number) {
       ? Math.min(100, Math.round((100 * completedLessons) / total))
       : 0,
     skills: Array.from(latest.values()),
+    trends: Array.from(latest.keys()).map((skill) => ({
+      skill,
+      ratings: ratings.filter((r) => r.skill === skill).map((r) => r.rating),
+    })),
     latestFeedback:
       ratings
         .map((r) => r.notes)
@@ -57,11 +81,6 @@ export function progress(history: Lesson[], total: number) {
         .at(-1) ?? "",
     recommendations: Array.from(latest.values())
       .filter((a) => a.rating <= 2)
-      .map(
-        (a) =>
-          "Practise " +
-          a.skill.toLowerCase() +
-          " with your instructor next lesson.",
-      ),
+      .map((a) => drills[a.skill]),
   };
 }

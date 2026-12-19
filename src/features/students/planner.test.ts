@@ -58,6 +58,41 @@ test("enroll and reserve using the same FirstGear database", async () => {
       const profile = await action("profile", { studentId });
       assert.equal(profile.enrollments[0].availableCredits, 19);
       assert.equal(profile.lessons[0].status, "confirmed");
+      const session = await action("access", {});
+      const bookingId = profile.lessons[0].id;
+      assert.ok(
+        session.assigned.some((x: { id: string }) => x.id === bookingId),
+      );
+      await action("draft", {
+        bookingId,
+        present: true,
+        actualMinutes: 40,
+        assessments: [{ skill: "Steering", rating: 4, notes: "Steady" }],
+      });
+      const after = await action("profile", { studentId });
+      assert.equal(after.enrollments[0].availableCredits, 19);
+      assert.equal(after.lessons[0].status, "confirmed");
+      assert.deepEqual(after.lessons[0].assessments, []);
+      // Only the isolated fixture simulates the scheduler's completion event.
+      await q("update bookings set status='completed' where id=$1", [
+        bookingId,
+      ]);
+      const assessments = [
+        {
+          skill: "Hill start",
+          rating: 2,
+          notes: "Repeat on the practice slope",
+        },
+      ];
+      await action("assess", { bookingId, assessments });
+      const published = await action("progress", { studentId });
+      assert.deepEqual(published.lessons[0].assessments, assessments);
+      assert.equal(
+        (await action("profile", { studentId })).enrollments[0]
+          .availableCredits,
+        19,
+      );
+      assert.equal((await action("access", {})).assigned.length, 0);
     });
   } finally {
     await db.close();

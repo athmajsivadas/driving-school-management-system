@@ -1,6 +1,8 @@
 "use client";
+import "./workspace.css";
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+import { Access } from "./Access";
 import { Admissions } from "./Admissions";
 import { Dashboard } from "../student-dashboard/Dashboard";
 import { LinkedProgress } from "../training/Training";
@@ -113,9 +115,11 @@ export function Workspace({
     };
   }, [demo]);
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-4">
+    <div className="fg-students mx-auto max-w-6xl space-y-4 p-4">
       <header className="flex-wrap rounded-xl">
-        <strong>FirstGear</strong>
+        <strong>
+          <a href="/students">FirstGear</a>
+        </strong>
         <a className="underline" href="/">
           Lesson planner
         </a>
@@ -149,15 +153,17 @@ export function Workspace({
                 />
               )
             ) : (
-              <Admissions
-                version={version}
-                book={book}
-                selectTrial={async () => {
-                  throw Error(
-                    "Trial request saved. The planner currently accepts practical lessons only.",
-                  );
-                }}
-              />
+              <Access book={book} version={version}>
+                <Admissions
+                  version={version}
+                  book={book}
+                  selectTrial={async () => {
+                    throw Error(
+                      "Trial request saved. The planner currently accepts practical lessons only.",
+                    );
+                  }}
+                />
+              </Access>
             )}
           </div>
         </>

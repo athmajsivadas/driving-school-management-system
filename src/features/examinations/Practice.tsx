@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useRef, useCallback } from "react";
+import { Flashcards } from "./Flashcards";
 import { Timer } from "lucide-react";
 import { api, local, type Attempt } from "../students/client";
 import { primary, panel, useData } from "../students/ui";
@@ -24,6 +25,7 @@ export function Practice({
     [left, tick] = useState(600),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
+  const [topic, choose] = useState("");
   const lock = useRef(false);
   const submit = useCallback(async () => {
     if (!quiz || lock.current) return;
@@ -38,6 +40,9 @@ export function Practice({
           quiz.id,
         ),
       );
+      try {
+        sessionStorage.removeItem("practice:" + quiz.id);
+      } catch {}
       start(undefined);
       reload();
     } catch (e) {
@@ -65,6 +70,23 @@ export function Practice({
       <p>
         School readiness guidance only. These are original practice questions.
       </p>
+      {!quiz && !staff && (
+        <>
+          <Flashcards />
+          <label>
+            Practice topic
+            <select value={topic} onChange={(e) => choose(e.target.value)}>
+              <option value="">Mixed practice</option>
+              <option>Road signs</option>
+              <option>Traffic awareness</option>
+            </select>
+          </label>
+          <p>
+            10 minutes. Resuming opens your current attempt, even if you change
+            topics.
+          </p>
+        </>
+      )}
       {error && <p role="alert">{error}</p>}
       {!staff &&
         (!quiz ? (
@@ -75,9 +97,20 @@ export function Practice({
               wait(true);
               fail("");
               try {
-                const q = await api<Quiz>("examinations/start", { studentId });
+                const q = await api<Quiz>("examinations/start", {
+                  studentId,
+                  topic: topic || undefined,
+                });
                 start(q);
-                set({});
+                try {
+                  set(
+                    JSON.parse(
+                      sessionStorage.getItem("practice:" + q.id) ?? "{}",
+                    ),
+                  );
+                } catch {
+                  set({});
+                }
                 show(undefined);
                 tick(
                   Math.max(
@@ -112,7 +145,16 @@ export function Practice({
                       type="radio"
                       name={q.id}
                       checked={answers[q.id] === j}
-                      onChange={() => set({ ...answers, [q.id]: j })}
+                      onChange={() => {
+                        const next = { ...answers, [q.id]: j };
+                        set(next);
+                        try {
+                          sessionStorage.setItem(
+                            "practice:" + quiz.id,
+                            JSON.stringify(next),
+                          );
+                        } catch {}
+                      }}
                     />
                     {x}
                   </label>
@@ -133,9 +175,34 @@ export function Practice({
           <h3 className="text-xl font-semibold">
             Score {result.score} / {result.total}
           </h3>
+          <p>
+            {result.ready
+              ? "Ready for theory practice review"
+              : "More practice recommended"}{" "}
+            · School target {result.threshold}%
+          </p>
+          {["Road signs", "Traffic awareness"].map((t) => {
+            const items = result.review.filter((x) => x.topic === t);
+            const count = items.filter(
+              (x) => x.choice === x.correctChoice,
+            ).length;
+            return items.length ? (
+              <p key={t}>
+                {t} · {count}/{items.length}{" "}
+                {count < items.length && " · Review missed questions below"}
+              </p>
+            ) : null;
+          })}
           {result.review.map((q) => (
             <article className="border-b py-3" key={q.id}>
-              <p>{q.prompt}</p>
+              <h3>
+                {q.choice === q.correctChoice
+                  ? "Correct"
+                  : q.choice === null
+                    ? "Skipped"
+                    : "Review"}{" "}
+                · {q.prompt}
+              </h3>
               <p>
                 Your answer ·{" "}
                 {q.choice === null ? "Skipped" : q.choices[q.choice]}
@@ -156,7 +223,30 @@ export function Practice({
           <p key={a.id}>
             {local(a.submittedAt)} · {a.score}/{a.total} ·{" "}
             {a.ready ? "Ready" : "Keep practising"} (school target {a.threshold}
-            %)
+            %){" "}
+            {!quiz && (
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  wait(true);
+                  fail("");
+                  try {
+                    show(
+                      await api<Result>("examinations/review", {
+                        studentId,
+                        id: a.id,
+                      }),
+                    );
+                  } catch {
+                    fail("Could not retrieve this attempt.");
+                  } finally {
+                    wait(false);
+                  }
+                }}
+              >
+                Review answers
+              </button>
+            )}
           </p>
         ))
       )}
