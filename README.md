@@ -8,7 +8,7 @@ FirstGear needs a shared timetable for 10 instructors, 12 cars and 6 scooters. T
 
 Use Node 24. Run `npm ci` and then `npm run demo`. Open the printed localhost URL. This development-only mode uses an in-memory PGlite database with a fictional admin, three learners and 31 days of shifts. Restarting the process resets all data. Select a learner, date, time and vehicle, then book, move or cancel a lesson.
 
-For a new Supabase project, apply all SQL migrations in filename order through 20261219115028_rush. Keep seed.sql local. Set the approved course tax in FIRSTGEAR_COURSE_TAX_BPS (0–10000 basis points) or the school.course_tax_bps database setting before enrollment and set instructor hourly rates in Operations.
+For a new Supabase project, apply all SQL migrations in filename order through 20261219115028_rush. The tracked seed.sql contains fictional fixtures for local execution only. Never apply it to a hosted database. Set the approved course tax in FIRSTGEAR_COURSE_TAX_BPS (0–10000 basis points) or the school.course_tax_bps database setting before enrollment and set instructor hourly rates in Operations.
 
 Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY and server-only DATABASE_URL for the same project. The server needs a trusted Postgres connection for admissions, operations, trials and attendance. Practical scheduling and dashboards use authenticated Supabase RPCs. Keep FIRSTGEAR_DEMO off and run npm run dev. Only legacy bucket downloads require server-only SUPABASE_SERVICE_ROLE_KEY. Provision a matching profiles row for each Auth account.
 
