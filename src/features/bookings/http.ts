@@ -2,39 +2,72 @@ import { demo, demoId, transaction } from "../../lib/db";
 import { createClient } from "@supabase/supabase-js";
 import { Issue, schedule } from "./service";
 import { ZodError } from "zod";
-export async function verifiedActor(req: Request) {
-  let actor = demoId;
-  if (!demo) {
-    const token = req.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
-    if (!token) throw new Issue(401, "AUTH", "Sign in to continue.");
-    const client = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    );
-    const {
-      data: { user },
-    } = await client.auth.getUser(token);
-    if (!user) throw new Issue(401, "AUTH", "Sign in again.");
-    actor = user.id;
-  }
-  return actor;
+export async function verifiedSession(req: Request) {
+  const token = req.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
+  if (!token) throw new Issue(401, "AUTH", "Sign in to continue.");
+  const client = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      global: { headers: { Authorization: "Bearer " + token } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  );
+  const {
+    data: { user },
+  } = await client.auth.getUser(token);
+  if (!user) throw new Issue(401, "AUTH", "Sign in again.");
+  return { client, actor: user.id };
 }
 export async function route(req: Request) {
   try {
     const url = new URL(req.url);
-    const actor = await verifiedActor(req);
     const input =
       req.method === "GET"
         ? Object.fromEntries(url.searchParams)
         : await req.json();
+    const path = url.pathname.slice(5);
+    const requestKey = req.headers.get("Idempotency-Key");
+    if (!demo) {
+      const { client } = await verifiedSession(req);
+      const { data, error } = await client.rpc("firstgear_schedule", {
+        path,
+        payload: input,
+        request_key_in: requestKey,
+      });
+      if (error) {
+        const messages: Record<string, string> = {
+          FORBIDDEN: "No scheduling access. Check your school profile.",
+          SLOT_CONFLICT: "Slot unavailable. Choose another time.",
+          NO_CREDITS: "No credits available.",
+          STARTED: "This lesson has started.",
+          NOT_ACTIVE: "Lesson unavailable.",
+          KEY_REUSED: "Request key reused.",
+          KEY_REQUIRED: "Send an Idempotency-Key.",
+          INVALID: "Check your lesson details.",
+        };
+        const code = error.message;
+        if (Object.hasOwn(messages, code))
+          throw new Issue(
+            code === "FORBIDDEN"
+              ? 403
+              : ["INVALID", "KEY_REQUIRED"].includes(code)
+                ? 422
+                : 409,
+            code,
+            messages[code],
+          );
+        if (error.code.startsWith("22"))
+          throw new Issue(422, "INVALID", "Check your lesson details.");
+        throw error;
+      }
+      return Response.json(
+        { data },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     const data = await transaction((q) =>
-      schedule(
-        q,
-        actor,
-        url.pathname.slice(5),
-        input,
-        req.headers.get("Idempotency-Key") ?? undefined,
-      ),
+      schedule(q, demoId, path, input, requestKey ?? undefined),
     );
     return Response.json(
       { data },

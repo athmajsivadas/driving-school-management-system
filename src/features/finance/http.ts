@@ -1,12 +1,12 @@
-import { verifiedActor } from "../bookings/http";
+import { verifiedSession } from "../bookings/http";
 import { Issue } from "../bookings/service";
-import { demo, transaction } from "../../lib/db";
+import { demo, demoId, transaction } from "../../lib/db";
 import { handler, schemas, type Action } from "./api.server";
 import { execute, prepareDemo, queries } from "./database";
 import { overview } from "./overview";
 export async function operations(req: Request, action: string, id?: string) {
   try {
-    const actor = await verifiedActor(req);
+    const actor = demo ? demoId : (await verifiedSession(req)).actor;
     if (action !== "overview" && !Object.hasOwn(schemas, action))
       return Response.json(
         { error: { code: "NOT_FOUND", message: "Unknown operation." } },
