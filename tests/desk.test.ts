@@ -164,3 +164,23 @@ test("IST month aggregates exclude government fees and handle empty denominators
  assert.equal(result.summary["First-attempt passes (%)"],null);
  assert.throws(()=>report(m as any,"2027-02-01",date));
 });
+
+import {readShare} from "../src/features/analytics/sharing";
+test("aggregate snapshot hides identities, rejects unrelated creation, revoked, limited and expired links",async()=>{
+ const {run,db,other}=await setup();
+ try{
+ const payload={action:"share",from:"2026-01-01",to:"2026-12-31",hours:1};
+ await assert.rejects(run(payload,other));
+ const {id,link}=await run(payload);
+ const read=()=>db.transaction(tx=>readShare((s,p)=>tx.query(s,p),link.split("#")[1]));
+ assert.deepEqual(Object.keys(await read()).sort(),["from","summary","to"]);
+ await db.exec("update firstgear_private.shares set hits=30,minute=date_trunc('minute',now())");
+ assert.equal(await read(),null);
+ await db.exec("update firstgear_private.shares set hits=0,expires=now()");
+ assert.equal(await read(),null);
+ await db.exec("update firstgear_private.shares set expires=now()+interval '1 hour'");
+ await assert.rejects(run({action:"revoke",link:id},other));
+ await run({action:"revoke",link:id});
+ assert.equal(await read(),null);
+ }finally{await db.close()}
+});

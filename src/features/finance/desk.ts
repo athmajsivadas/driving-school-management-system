@@ -1,3 +1,4 @@
+import {share} from "../analytics/sharing";
 import {allowedSize} from "../enrollment/documents";
 import {charge,paise,totals} from "./ledger";
 import {schedule} from "../bookings/service";
@@ -126,6 +127,14 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  requireAccess(owner);
  return one(`update payroll p set paid_at=now() from bookings b where b.id=p.booking_id and p.instructor_id=$1 and b.status='completed' and paid_at is null and to_char(b.starts_at at time zone 'Asia/Kolkata','YYYY-MM')=$2 returning p.booking_id`,uuid.parse(body.teacher),z.string().regex(/^\d{4}-\d{2}$/).parse(body.month));
  }
+ if(action==="share"){
+ requireAccess(owner);
+ return share(q,actor,z.iso.date().parse(body.from),z.iso.date().parse(body.to),z.coerce.number().int().min(1).max(168).parse(body.hours));
+ }
+ if(action==="revoke"){
+ requireAccess(owner);
+ return one("update firstgear_private.shares set revoked=now() where id=$1 and revoked is null returning id",uuid.parse(body.link));
+ }
  // actions
  requireAccess(action==="read");
  const view:Record<string,unknown>={};
@@ -158,9 +167,10 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  case when age<0 then 'Future' when age<=7 then '0-7' when age<=30 then '8-30' else '31+' end bucket,due::text,amount::int
  from firstgear_private.dues order by due`);
  if(role==="instructor")view.teachers=await rows("select id,name label from instructors where profile_id=$1",actor);
- if(owner||role==="instructor")view.payroll=await rows(`select b.id,i.id teacher,to_char(b.starts_at at time zone 'Asia/Kolkata','YYYY-MM') month,
+ if(owner||role==="instructor")view.payroll=await rows(`select b.id,i.id teacher,to_char(b.starts_at at time zone 'Asia/Kolkata','YYYY-MM') as "month",
  (b.starts_at at time zone 'Asia/Kolkata')||' / '||p.actual_minutes||' min at INR '||round(p.rate_paise/100.0,2)||'/hr / '||case when paid_at is null then 'pending' else 'settled' end label,
  (p.actual_minutes::bigint*p.rate_paise+30)/60 pay from payroll p join bookings b on p.booking_id=b.id join instructors i on p.instructor_id=i.id where b.status='completed' and ($1 or i.profile_id=$2) order by b.starts_at`,owner,actor);
+ if(owner)view.links=await rows("select id,left(id::text,8)||' / '||(snapshot->>'from')||' to '||(snapshot->>'to')||' until '||(expires at time zone 'Asia/Kolkata') label from firstgear_private.shares where revoked is null and expires>now()");
  // views
  return view;
 }

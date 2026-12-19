@@ -27,7 +27,7 @@ export function Desk({token,role}:{token:string;role:string}){
  a.download="vehicle-document."+result.media.split("/")[1];a.click();
  }
  set(!(body instanceof FormData)&&body.action==="read"?result:await post({action:"read"}));
- say(result.link||"Updated");
+ say(result.link?result.id.slice(0,8)+" / "+location.origin+result.link:"Updated");
  }catch(e){say(e instanceof Error?e.message:"Unable to save")}finally{wait(false)}
  }
  function form(title:string,action:string,fields:Record<string,string>){
@@ -45,8 +45,8 @@ export function Desk({token,role}:{token:string;role:string}){
  const total=lines.reduce((sum,p)=>sum+Number(p.pay),0);
  const office=role!=="instructor",owner=role==="admin";
  return <details className="rounded-xl bg-white text-slate-900 p-4 my-3" onToggle={e=>{if(e.currentTarget.open)void run({action:"read"})}}>
- <summary className="cursor-pointer font-bold">Classes and records</summary>
- <p role="status">{message}</p>
+ <summary className="cursor-pointer font-bold">Classes, vehicle records and finance</summary>
+ <p role="status" className="break-all print:hidden">{message}</p>
  {office&&<><h2>Classes (30 minutes, IST)</h2>
  {form("Register resource","room",{name:"text",kind:"theory|simulator"})}
  {form("Allocate session","allocate",{course:"@courses",teacher:"@teachers",room:"@rooms",start:"datetime-local"})}
@@ -87,6 +87,9 @@ export function Desk({token,role}:{token:string;role:string}){
  <style>{`@media print {body[data-statement] *{visibility:hidden} #statement,#statement *{visibility:visible!important} #statement{position:absolute;inset:0;background:white}}`}</style>
  {lines.map(l=><p key={l.id}>{l.label} / INR {(Number(l.pay)/100).toFixed(2)}</p>)}<strong>INR {(total/100).toFixed(2)}</strong>
  </section>}
+{owner&&<><h2>Share an aggregate snapshot (1 to 168 hours)</h2>
+ {form("Create read-only link","share",{from:"date",to:"date",hours:"number"})}
+ {form("Revoke","revoke",{link:"@links"})}</>}
 {/* forms */}
  </details>
 }
