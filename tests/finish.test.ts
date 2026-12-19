@@ -15,3 +15,17 @@ test("resaving a licence keeps delivered reminder IDs and rejects unrelated call
  await assert.rejects(save(crypto.randomUUID()));
  }finally{await db.close()}
 });
+
+import {extraOffers} from "../src/features/finance/database";
+test("closed courses require a failed RTO test before an extra quote",async()=>{
+ const db=await fixture();
+ try{
+ await db.exec("update enrollments set status='completed';update lesson_credits set state='consumed';set school.extra_paise='45000';update enrollments set terms=jsonb_build_object('taxBasisPoints',0)");
+ const offers=()=>db.transaction(tx=>extraOffers((s,p)=>tx.query(s,p)));
+ assert.equal((await offers()).length,0);
+ await db.exec(`with l as (insert into licences(student_id,stage) select student_id,'Further training' from enrollments limit 1 returning *),
+ b as (insert into bookings(student_id,vehicle_id,starts_at,ends_at,kind,status) select l.student_id,v.id,now()-interval '1 hour',now(),'rto','completed' from l cross join vehicles v limit 1 returning id)
+ insert into rto_tests(licence_id,booking_id,attempt_number,result,decided_at) select l.id,b.id,1,'fail',now() from l,b`);
+ assert.equal((await offers()).length,1);
+ }finally{await db.close()}
+});

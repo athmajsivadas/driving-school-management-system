@@ -18,7 +18,12 @@ export async function extraOffers(q: Query, warnings?: {label:string;reason:stri
     (select tax_bps from extra_lesson_price) as extra_tax,
     coalesce((select price_paise from extra_lesson_price),nullif(current_setting('school.extra_paise',true),'')::int,$1::int) price
     from enrollments e join students s on s.id=e.student_id join courses c on c.id=e.course_id
-    where e.status='active' and s.status='active'
+    where ((e.status='active' and s.status='active') or
+      (e.status='completed' and s.status in ('completed','active') and exists (
+       select 1 from licences l join rto_tests r on r.licence_id=l.id
+       where l.student_id=e.student_id and r.result='fail' and r.decided_at>=e.created_at
+       and not exists(select from licences l2 join rto_tests t on l2.id=t.licence_id
+        where l2.student_id=l.student_id and t.attempt_number>r.attempt_number))))
     and not exists(select 1 from lesson_credits where enrollment_id=e.id and state='available')
 `, demo ? '45000' : null);
   return offers.flatMap(({id,label,terms,price,extra_tax,pending}) => {
@@ -363,8 +368,14 @@ export async function execute(
           actor.id,
         );
         // Full payment unlocks one extra credit. The unique invoice reference prevents a retry from granting a second one.
-        if (outstandingPaise === 0)
-          await q("insert into lesson_credits(enrollment_id,source,extra_invoice_id) select enrollment_id,'extra',id from invoices where id=$1 and is_extra on conflict(extra_invoice_id) do nothing",[target]);
+        if (outstandingPaise === 0) {
+          const granted = await q("insert into lesson_credits(enrollment_id,source,extra_invoice_id) select enrollment_id,'extra',id from invoices where id=$1 and is_extra on conflict(extra_invoice_id) do nothing returning enrollment_id",[target]);
+          if(granted.rows.length) {
+            await q(`with reopened as (
+              update enrollments set status='active' where id=$1 and status='completed' returning student_id
+            ) update students set status='active' where status='completed' and id in(select student_id from reopened)`,[granted.rows[0].enrollment_id]);
+          }
+        }
         return { paymentId: p.id, outstandingPaise };
       }
       if(action==="capacity"){
