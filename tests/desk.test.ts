@@ -204,3 +204,51 @@ test("a guardian can read only linked bills and staff cannot execute owner comma
  assert.equal("payroll" in await run({action:"read"},other),false);
  }finally{await db.close()}
 });
+
+import {overview} from "../src/features/finance/overview";
+test("owner report reconciles raw bills, receipts, fleet, teaching, enquiries and decisions",async()=>{
+ const {db,run}=await setup();
+ try{
+ await run(identity);
+ const course=(await run({action:"read"}) as any).courses[0].id;
+ const invoice=(await run({...bill,course})).id;
+ await db.query("insert into payments(invoice_id,received_by,method,amount_paise) values($1,$2,'upi',1050)",[invoice,demoId]);
+ await db.exec(`insert into fleet_events(vehicle_id,category,incurred_on,amount_paise,details)
+ select v.id,k,now()::date,100,d::jsonb from (select id from vehicles limit 1)v cross join (values('fuel','{}'),('fine','{"bearer":"school"}'),('fine','{"bearer":"driver"}'))t(k,d);
+ with lesson as (insert into bookings(enrollment_id,student_id,instructor_id,vehicle_id,starts_at,ends_at,status,actual_minutes)
+ select e.id,e.student_id,i.id,f.vehicle_id,now()-interval '1 hour',now(),'completed',30 from enrollments e cross join instructors i cross join fleet_events f limit 1 returning *)
+ insert into payroll(booking_id,instructor_id,actual_minutes,rate_paise) select id,instructor_id,actual_minutes,30000 from lesson;
+ with l as (insert into licences(student_id,stage) select student_id,'Issued' from enrollments limit 1 returning *),
+ b as (insert into bookings(student_id,vehicle_id,starts_at,ends_at,kind,status) select l.student_id,v.id,now()-interval '3 hours',now()-interval '2 hours','rto','completed' from l cross join vehicles v limit 1 returning id)
+ insert into rto_tests(licence_id,booking_id,attempt_number,result,decided_at) select l.id,b.id,1,'pass',now() from l,b;`);
+ await db.query("insert into breakdowns(vehicle_id,reported_by,details,outcome) select vehicle_id,$1,'{}','{}' from fleet_events limit 1",[demoId]);
+ const data=await db.transaction(tx=>overview((s,p)=>tx.query(s,p),{id:demoId,role:"admin"},true));
+ if(data.role!=="admin")throw Error("Owner unavailable");
+ const {summary,charts}=report(data.metrics,"2000-01-01","2099-12-31");
+ const raw=(await db.query<any>(`select
+ (select sum((l->>'amountPaise')::int) from invoices,jsonb_array_elements(items) l where l->>'kind'<>'government') school,
+ (select sum(amount_paise) from payments) receipts,
+ (select sum(amount_paise) from fleet_events where category<>'fine' or details->>'bearer'='school') fleet,
+ (select sum(actual_minutes*rate_paise/60) from payroll) payroll,
+ (select count(*) from enrollments) joined,
+ (select round(100.0*count(converted_at)/count(*),1) from enquiries) conversion`)).rows[0];
+ const figure=(prefix:string)=>Object.entries(summary).find(([k])=>k.startsWith(prefix))?.[1];
+ assert.equal(figure("Payroll"),raw.payroll/100);
+ assert.equal(figure("Collections"),raw.receipts/100);
+ assert.equal(figure("School charges"),raw.school/100);
+ assert.equal(figure("Outstanding"),(Number(raw.school)+10001-raw.receipts)/100);
+ assert.equal(figure("Fleet expenses"),raw.fleet/100);
+ assert.equal(figure("New enrollments"),Number(raw.joined));
+ assert.equal(figure("Enquiry conversion"),Number(raw.conversion));
+ assert.equal(figure("First-attempt"),100);
+ assert.equal(figure("Fleet utilization"),null);
+ assert.equal(charts.Breakdowns[0].value,1);
+ assert.equal(charts["Cost per completed drive (INR)"][0].value,2);
+ assert.equal(charts["Teaching hours"][0].value,0.5);
+ for(const prefix of ["Billed by date","School charges by course","School charges by category","Collections by method","Monthly expenses","Vehicle cost","Running costs"]){
+ const values=Object.entries(charts).find(([k])=>k.startsWith(prefix))![1];
+ const expected=prefix.startsWith("Collections")?raw.receipts:/^(Monthly|Vehicle|Running)/.test(prefix)?raw.fleet:raw.school;
+ assert.equal(Math.round(100*values.reduce((sum,v)=>sum+v.value,0)),Number(expected));
+ }
+ }finally{await db.close()}
+});
