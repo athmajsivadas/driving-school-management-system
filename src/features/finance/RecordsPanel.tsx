@@ -27,7 +27,7 @@ export function Desk({token,role}:{token:string;role:string}){
  function form(title:string,action:string,fields:Record<string,string>){
  return <form className="my-4 flex flex-wrap gap-3 items-end print:hidden" onSubmit={e=>{e.preventDefault();const payload=new FormData(e.currentTarget);payload.set("action",action);void run(payload.has("file")?payload:Object.fromEntries(payload))}}>
  {Object.entries(fields).map(([name,type])=><label key={name} className="grid">{name}
- {type.startsWith("@")||type.includes("|")?<select name={name} required className="border p-2"><option value="">Choose</option>{(type.startsWith("@")?data[type.slice(1)]??[]:type.split("|").map(id=>({id,label:id}))).map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select>:<input className="border p-2" name={name} type={type} required/>}</label>)}
+ {type.startsWith("@")||type.includes("|")?<select name={name} required className="border p-2"><option value="">Choose</option>{(type.startsWith("@")?data[type.slice(1)]??[]:type.split("|").map(id=>({id,label:id}))).map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select>:<input className="border p-2" name={name} type={type} required={!["phone","email"].includes(name)}/>}</label>)}
  <button disabled={busy} className="rounded bg-slate-900 p-2 text-white">{title}</button></form>
  }
  const office=role!=="instructor",owner=role==="admin";
@@ -48,6 +48,9 @@ export function Desk({token,role}:{token:string;role:string}){
  {data.history?.map(f=><p key={f.id}>{f.label}</p>)}
  {form("Log movement","movement",{vehicle:"@vehicles",driver:"@drivers",purpose:"maintenance|pickup|staff",start:"datetime-local",end:"datetime-local"})}
  {form("Resolve outstanding fine","assignFine",{fine:"@fines",interval:"@intervals",bearer:"school|driver"})}</>}
+{owner&&<><h2>Business identity (two-letter state, GSTIN and service code)</h2>
+ <p>{data.business?.[0]?.label}</p>
+ {form("Save identity and RTO balance warning","identity",{name:"text",address:"text",state:"text",gstin:"text",sac:"text",phone:"tel",email:"email",warn:"yes|no"})}</>}
 {/* forms */}
  </details>
 }

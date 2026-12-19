@@ -63,3 +63,15 @@ test("application distinguishes absent evidence from verified records",()=>{
  assert.ok(lines.includes("ID proof - verified"));
  assert.ok(lines.includes("Photograph - missing"));
 });
+
+const identity={action:"identity",name:"Demo",address:"Demo road",gstin:"000000000000000",state:"MH",sac:"123456",warn:"yes"};
+test("identity is owner only and validated",async()=>{
+ const {db,run,other}=await setup();
+ try{
+ await db.query("update profiles set role='staff' where id=$1",[other]);
+ await assert.rejects(run(identity,other));
+ await assert.rejects(run({...identity,state:""}));
+ await run(identity);
+ assert.match((await run({action:"read"}) as any).business[0].label,/Demo road/);
+ }finally{await db.close()}
+});

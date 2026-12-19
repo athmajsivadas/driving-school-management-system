@@ -102,7 +102,7 @@ export function queries(q: Query) {
   // Load billing records together with the payments needed to calculate each remaining balance.
   async function invoices(id?: string) {
     return rows<Invoice>(
-      `select i.id, 'FG-'||invoice_number as number,issued_at "issuedAt",'FirstGear · Pune' school,s.name student,c.name course,i.items,
+      `select i.id, 'FG-'||invoice_number as number,issued_at "issuedAt",concat_ws(' / ',seller->>'name',seller->>'address',seller->>'state',seller->>'gstin',seller->>'phone',seller->>'email') school,s.name student,c.name course,i.items,
    coalesce(receipts.entries,'[]') payments
    from invoices i left join (
      select p.invoice_id,json_agg(json_build_object('paymentId',p.id,'receivedAt',p.received_at,'method',p.method,'amountPaise',p.amount_paise) order by received_at,p.id) entries

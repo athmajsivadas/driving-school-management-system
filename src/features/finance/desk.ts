@@ -75,6 +75,11 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  and (f.details->>'occurredAt')::timestamptz>=u.starts_at and (f.details->>'occurredAt')::timestamptz<u.ends_at
  and not(f.details?'bearer') returning f.id`,uuid.parse(body.fine),uuid.parse(body.interval),z.enum(["school","driver"]).parse(body.bearer),actor);
  }
+ if(action==="identity"){
+ requireAccess(owner);
+ const identity=z.object({name:label,address:label,state:z.string().regex(/^[A-Z]{2}$/),gstin:z.string().regex(/^[A-Z0-9]{15}$/),phone:z.string().max(20).optional(),email:z.union([z.literal(""),z.email()]).optional(),sac:z.string().regex(/^\d{4,8}$/),warn:z.enum(["yes","no"])}).parse(body);
+ return one("update firstgear_private.business set identity_data=$1 returning singleton",JSON.stringify(identity));
+ }
  // actions
  requireAccess(action==="read");
  const view:Record<string,unknown>={};
@@ -96,6 +101,7 @@ export async function desk(q:Query,actor:string,body:Record<string,unknown>){
  view.fines=history.filter(f=>!f.bearer);
  view.history=history;
  }
+ if(owner)view.business=await rows("select 'settings' id,identity_data::text label from firstgear_private.business");
  // views
  return view;
 }

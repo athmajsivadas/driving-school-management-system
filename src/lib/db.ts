@@ -33,6 +33,7 @@ const demoMigrations = [
   "20261219200010_classes",
   "20261219200011_papers",
   "20261219200012_movements",
+  "20261219200013_identity",
 ];
 
 // Tests and demo mode build a temporary school in memory using PGlite and fictional records.
