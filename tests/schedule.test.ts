@@ -88,7 +88,7 @@ test("lost response retries keep their key until success or a changed intent",()
  assert.notEqual(intent.start("bookings",{slot:2}),other);
 });
 
-for(const engine of ["sql","typescript"]) test(engine+" booking, retry, move, reminder and credit contract",async()=>{
+for(const engine of ["sql","typescript"]) test(engine+" booking, retry, move, reminder and credit contract",async(t)=>{
  const db=await fixture();
  try{
  await db.query("update students set profile_id=$1 where id=(select student_id from enrollments limit 1)",[demoId]);
@@ -108,7 +108,17 @@ for(const engine of ["sql","typescript"]) test(engine+" booking, retry, move, re
  const path="bookings/"+bookingId;
  await assert.rejects(run(path+"/move",{...req,startsAt:new Date(0).toISOString()}));
  const moved=await run(path+"/move",JSON.parse(JSON.stringify({...slots.at(-1),enrollmentId})));
- const result=await run("bookings/"+(moved.bookingId??bookingId)+"/cancel",{});
+ const movedId=moved.bookingId??bookingId;
+ const cancel="bookings/"+movedId+"/cancel";
+ const result=engine==="sql"?await db.transaction(async tx=>{
+ await tx.query("update bookings set starts_at=now()+interval '180 minutes',ends_at=now()+interval '210 minutes' where id=$1",[movedId]);
+ return (await tx.query<{v:any}>("select firstgear_schedule($1,'{}',$2) v",[cancel,crypto.randomUUID()])).rows[0].v;
+ }):await (async()=>{
+ const time=(await db.query<{a:Date}>("select starts_at a from bookings where id=$1",[movedId])).rows[0].a;
+ t.mock.method(Date,"now",()=>+new Date(time)-10800000);
+ return run(cancel,{});
+ })();
+ assert.equal(result.creditConsumed,false);
  assert.equal(result.availableCredits,credits);
  }finally{await db.close()}
 });

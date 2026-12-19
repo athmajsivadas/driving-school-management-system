@@ -54,3 +54,19 @@ test("pickup travel is learner specific and bounded",async()=>{
  await assert.rejects(db.exec("update students set pickup_minutes=121"),/check constraint/);
  }finally{await db.close()}
 });
+
+import {execute} from "../src/features/finance/database";
+test("interruption rejects excess minutes, pays once and consumes one reserved credit",async()=>{
+ const db=await fixture();
+ try{
+ await db.exec("update instructors set hourly_rate_paise=30000");
+ const bookingId=(await db.query<{id:string}>(`insert into bookings(student_id,enrollment_id,instructor_id,vehicle_id,starts_at,ends_at)
+ select e.student_id,e.id,i.id,v.id,now()-interval '12 minutes',now()+interval '18 minutes' from enrollments e cross join instructors i cross join vehicles v limit 1 returning id`)).rows[0].id;
+ await db.query("update lesson_credits set state='reserved',booking_id=$1 where id=(select c.id from lesson_credits c join bookings b on b.enrollment_id=c.enrollment_id where b.id=$1 limit 1)",[bookingId]);
+ const incidentId=(await db.query<{id:string}>("insert into breakdowns(vehicle_id,reported_by,details,outcome) select vehicle_id,$2,'{}','{}' from bookings where id=$1 returning id",[bookingId,demoId])).rows[0].id;
+ const run=(minutes:number)=>db.transaction(tx=>execute((s,p)=>tx.query(s,p),{id:demoId,role:"admin"},"interruption",null,{bookingId,incidentId,minutes,decision:"close"},crypto.randomUUID()));
+ await assert.rejects(run(20),/INVALID_INPUT/);
+ assert.equal((await Promise.allSettled([run(10),run(10)])).filter(r=>r.status==="fulfilled").length,1);
+ assert.deepEqual((await db.query("select p.actual_minutes,c.state from payroll p join lesson_credits c using(booking_id)")).rows,[{actual_minutes:10,state:"consumed"}]);
+ }finally{await db.close()}
+});
