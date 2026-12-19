@@ -5,7 +5,7 @@ import type { overview } from "../finance/overview";
 import { sender } from "../finance/client";
 import { Billing } from "../finance/Billing";
 import { Directory } from "../instructors/Directory";
-import { Fleet } from "../maintenance/Fleet";
+import { Fleet } from "../maintenance/FleetPanel";
 import { Salary } from "../payroll/Salary";
 import { Today } from "../instructor-dashboard/Today";
 import { earnings } from "../payroll/earnings";
