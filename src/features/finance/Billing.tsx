@@ -1,0 +1,34 @@
+'use client'
+import {useState} from 'react'
+import {Input,Submit,panel,str,field,button,type Send} from './Controls'
+import {money,totals,paise,validatePayment,type Invoice} from './ledger'
+export function Billing({invoices,send,enrollments}:{invoices:Invoice[];send:Send;enrollments:{id:string;label:string}[]}){
+ const [filter,set]=useState('All'),[selected,choose]=useState('')
+ const list=invoices.filter(i=>{
+ const t=totals(i)
+ return filter==='All'||filter===(t.outstandingPaise===0?'Paid':t.paidPaise?'Partial':'Unpaid')
+ })
+ const invoice=list.find(i=>i.id===selected)??list[0]
+ const t=invoice&&totals(invoice)
+ return <section className="space-y-4 bg-slate-50 p-4 text-slate-900">
+ <div className="space-y-3 print:hidden">
+ <h1 className="text-2xl font-semibold">Billing</h1>
+ {enrollments.length>0&&<Submit label="Generate invoice" run={(f,k)=>send('invoices',{enrollmentId:str(f,'enrollmentId')},k)}>
+ <label>Enrollment<select className={field} name="enrollmentId">{enrollments.map(e=><option key={e.id} value={e.id}>{e.label}</option>)}</select></label></Submit>}
+ <select aria-label="Payment status" className={field} onChange={e=>set(e.target.value)}>{['All','Paid','Partial','Unpaid'].map(f=><option key={f}>{f}</option>)}</select>
+ {list.map(i=><button className="block min-h-11 text-left" key={i.id} onClick={()=>choose(i.id)}>{i.number} · {i.student} · {money(totals(i).outstandingPaise)} due</button>)}</div>
+ {!invoice?<p>No matching invoices.</p>:<article className={panel} key={invoice.id}>
+ <h2 className="text-xl font-semibold">{invoice.school} · Invoice {invoice.number}</h2>
+ <p>{invoice.student} · {invoice.course} · {new Date(invoice.issuedAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}</p>
+ <table className="w-full text-left"><thead><tr><th>Charge</th><th>Base</th><th>Tax</th></tr></thead><tbody>
+ {invoice.items.map((l,i)=><tr key={i}><td>{l.kind}</td><td>{money(l.amountPaise)}</td><td>{money(l.taxPaise)}</td></tr>)}</tbody></table>
+ <p>Total {money(t.totalPaise)} · Paid {money(t.paidPaise)}</p><strong>Outstanding {money(t.outstandingPaise)}</strong>
+ <h3>Receipts</h3>{invoice.payments.map(p=><p key={p.paymentId}>{p.paymentId} · {p.receivedAt} · {p.method} · {money(p.amountPaise)}</p>)}
+ <div className="space-y-4 print:hidden">
+ <button className={button} onClick={()=>window.print()}>Print / Save PDF</button>
+ {t.outstandingPaise>0&&<Submit label="Record payment" confirm="Confirm you received this payment?" run={(f,k)=>{
+ const amountPaise=paise(str(f,'amount')),method=str(f,'method')
+ validatePayment(invoice,amountPaise,method)
+ return send('payments',{amountPaise,method},k,invoice.id)}}>
+ <Input label="Amount (₹)" name="amount"/><Input name="method" label="Method" options={['cash','upi','card']}/></Submit>}</div></article>}</section>
+}

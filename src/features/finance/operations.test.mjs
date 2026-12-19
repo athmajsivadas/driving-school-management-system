@@ -81,3 +81,17 @@ test('actual usage, mileage and duplicate expense sources',()=>{
  const cost={vehicleId:id,category:'fuel',sourceId:'1',amountPaise:500,incurredOn:date}
  assert.equal(costs([cost,cost],date,date)[id],500)
 })
+const {report:metrics,period,csv}=await import('../analytics/report.ts')
+test('IST boundaries, payment versus invoice dates, distinct conversions and empty cohorts',()=>{
+ const m={invoices:[{issuedAt:'2026-12-20T18:29:00Z',items:invoiceItems(demoEnrollment,0),payments:[{receivedAt:'2026-12-20T18:30:00Z',amountPaise:500000,method:'upi'}]}],
+ expenses:[],enquiries:[],attempts:[],usage:[],teaching:[],breakdowns:[],enrollments:[]}
+ const summary=metrics(m,date,date).summary
+ assert.equal(summary['Collections (₹)'],5000)
+ assert.equal(summary['School charges billed (₹)'],0)
+ assert.equal(summary['First-attempt passes (%)'],null)
+ assert.equal(period('2026-12-27','Week'),date)
+ const e={id:'1',createdAt:slot.startsAt,convertedAt:slot.endsAt}
+ m.enquiries=[e,e,{...e,id:'2',convertedAt:null}]
+ assert.equal(metrics(m,date,date).summary['Enquiry conversion (%)'],50)
+ assert.equal(csv([['=1+1']]),'"\'=1+1"')
+})
