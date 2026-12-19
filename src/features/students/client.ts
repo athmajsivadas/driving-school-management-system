@@ -63,6 +63,7 @@ export type Profile = {
   }[];
   tests: {
     id: string;
+    licenceId: string;
     startsAt: string;
     attemptNumber: number;
     result: string | null;

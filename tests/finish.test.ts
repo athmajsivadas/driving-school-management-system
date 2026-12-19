@@ -66,12 +66,25 @@ test("closed courses require a failed RTO test before an extra quote", async () 
           studentId,
           stage: "Issued",
           issuedOn,
-          expiresOn: "2027-07-01",
+          expiresOn: null,
         }),
         crypto.randomUUID(),
       ]);
     await assert.rejects(renew("2024-01-01"), /CONFLICT/);
-    await renew("2027-01-01");
+    const day=(n:number)=>new Date(Date.now()+86400000*n).toISOString().slice(0,10);
+    await db.exec("update rto_tests set result=null");
+    await assert.rejects(renew(day(-40)),/CONFLICT/);
+    await db.exec("update rto_tests set result='fail'");
+    await renew(day(-40));
+    const {rows:[{id:licenceId}]}=await db.query<{id:string}>("select id from licences where archived_at is null");
+    const {rows:[{id:vehicleId}]}=await db.query<{id:string}>("select id from vehicles where vehicle_type='car' limit 1");
+    const retest=()=>db.query("select school_action($1,'rto',$2,$3)",[demoId,
+      JSON.stringify({licenceId,vehicleId,startsAt:day(2)+"T09:00:00+05:30",endsAt:day(2)+"T10:00:00+05:30"}),crypto.randomUUID()]);
+    await assert.rejects(retest(),/CONFLICT/);
+    await db.exec("update rto_tests set decided_at=now()-interval '1 day'");
+    await db.query("insert into bookings(student_id,vehicle_id,starts_at,ends_at,kind,status,enrollment_id,instructor_id) select $1,$2,now()-interval '3 hours',now()-interval '2 hours','extra','completed',e.id,i.id from enrollments e cross join instructors i where e.student_id=$1 limit 1",[studentId,vehicleId]);
+    await retest();
+    assert.equal((await db.query("select attempt_number from rto_tests where licence_id=$1",[licenceId])).rows[0].attempt_number,2);
     assert.equal(
       (await db.query("select 1 from licences where archived_at is null")).rows
         .length,

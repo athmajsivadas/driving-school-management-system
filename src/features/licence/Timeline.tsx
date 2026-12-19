@@ -34,6 +34,7 @@ export function Timeline({
   );
   // The API returns attempts newest first. The latest result controls the follow-up options.
   const next = p.tests[0];
+  const renewing = Boolean(next?.result && next.licenceId === l?.id);
   return (
     <section className={panel}>
       <h2 className="text-2xl font-semibold">
@@ -114,8 +115,9 @@ export function Timeline({
           )}
         </>
       )}
-      {staff && !next && (
+      {staff && (!next || next.result) && (
         <form
+          key={l?.id}
           className={grid}
           onSubmit={(e) => {
             e.preventDefault();
@@ -123,7 +125,7 @@ export function Timeline({
             void run(async () => {
               await api("licences", {
                 studentId,
-                stage: f.get("stage"),
+                stage: renewing ? "Issued" : f.get("stage"),
                 issuedOn: f.get("issue") || null,
                 expiresOn: f.get("expiry") || null,
               });
@@ -131,25 +133,28 @@ export function Timeline({
             });
           }}
         >
-          <Field label="Application stage">
+          {renewing ? (
+            <p>Enter a later issue date. Earlier attempts stay on the previous licence.</p>
+          ) : <Field label="Application stage">
             <select name="stage" defaultValue={l?.stage}>
               {["Documents", "Applied", "Issued"].map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>
-          </Field>
+          </Field>}
           <Field label="LL issued on">
-            <input name="issue" type="date" defaultValue={l?.issuedOn ?? ""} />
+            <input name="issue" type="date" required={renewing}
+              defaultValue={renewing ? "" : l?.issuedOn ?? ""} />
           </Field>
           <Field label="Recorded expiry">
             <input
               type="date"
               name="expiry"
-              defaultValue={l?.expiresOn ?? ""}
+              defaultValue={renewing ? "" : l?.expiresOn ?? ""}
             />
           </Field>
           <button className={primary} disabled={busy}>
-            Update licence
+            {renewing ? "Record renewed licence" : "Update licence"}
           </button>
         </form>
       )}

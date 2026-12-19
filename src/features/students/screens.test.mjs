@@ -155,6 +155,17 @@ actor = staff;
 assert.equal((await postDoc("verify")).status, 200);
 actor = null;
 assert.equal((await fetch("/api/enquiries")).status, 401);
+const {Timeline}=await import("../licence/Timeline.tsx");
+for(const [staffMode,result,show] of [[true,"fail",true],[true,null,false],[false,"fail",false]]) {
+  cleanup();
+  const profile={student:{id:receipt.studentId,name:"Test"},documents:[],lessons:[],enrollments:[],
+    licence:{id:"old",issuedOn:"2025-01-01",stage:"Further training"},
+    tests:[{licenceId:"old",id:"attempt",result,attemptNumber:1,startsAt:"2025-02-10T04:00Z"}]};
+  render(React.createElement(Timeline,{profile,staff:staffMode}));
+  assert.equal(Boolean(screen.queryByText("Record renewed licence")),show);
+  if(show) assert.equal(screen.getByLabelText("LL issued on").value,"");
+}
+cleanup();
 // The proposal fixture changes Car + Licence to 22 x 50. Render its revised terms too.
 const {default:Sign}=await import("../../app/sign/page.tsx");
 const {signing}=await import("../enrollment/signing.server.ts");
