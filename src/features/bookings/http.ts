@@ -29,6 +29,8 @@ export async function route(req: Request) {
         ? Object.fromEntries(url.searchParams)
         : await req.json();
     const path = url.pathname.slice(5);
+    if (demo && path === "waitlist")
+      throw new Issue(403, "DEMO_UNAVAILABLE", "Waitlist is unavailable in admin demo mode. Only learners can watch a slot.");
     const requestKey = req.headers.get("Idempotency-Key");
     // Trials and attendance use the server service below. Live practical bookings and waitlists use firstgear_schedule in Postgres.
     const shared =
