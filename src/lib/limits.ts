@@ -1,6 +1,23 @@
 import { createHash } from "node:crypto";
 import type { Query } from "./db";
 
+// A single local dev server can enforce the same quota without a PostgreSQL socket.
+// Only routes backed by authenticated Supabase HTTPS RPCs use this counter.
+const localBuckets = new Map<string, number>();
+let minute = -1;
+export function allowLocalRpc(req: Request, now = Date.now()) {
+ const current = Math.floor(now / 60000);
+ if (current !== minute) {
+   localBuckets.clear();
+   minute = current;
+ }
+ const key = createHash("sha256").update(req.headers.get("authorization") || "shared").digest("hex");
+ const hits = localBuckets.get(key) ?? 0;
+ if (hits >= 240 || (!hits && localBuckets.size >= 1024)) return false;
+ localBuckets.set(key, hits + 1);
+ return true;
+}
+
 // Count requests against the configured limit before the API handler starts its main work.
 export async function allowRequest(q:Query,req:Request){
  const signing = new URL(req.url).pathname.replace(/\/$/,"")==="/api/documents/sign";

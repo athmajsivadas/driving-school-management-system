@@ -63,6 +63,7 @@ export type Profile = {
   }[];
   tests: {
     id: string;
+    licenceId: string;
     startsAt: string;
     attemptNumber: number;
     result: string | null;
@@ -70,6 +71,7 @@ export type Profile = {
   notifications: string[];
   payments: {
     invoiceCount?: number;
+    extraTraining?: string[];
     outstandingPaise: number;
     paidPaise: number;
   } | null;

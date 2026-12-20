@@ -2,6 +2,7 @@
 import { JSDOM } from "jsdom";
 import assert from "node:assert/strict";
 import React from "react";
+const UploadForm = globalThis.FormData;
 const win = new JSDOM("<html><body></body></html>", { url: "http://localhost" })
   .window;
 for (const key of [
@@ -75,9 +76,29 @@ change(
   (await call("directory")).courses.find((c) => c.name === "Car Learner").id,
 );
 await click("Save enquiry");
+await screen.findByText("Review");
+const pending = (await call("directory")).students.find(s => s.name === "Fictional student");
+cleanup();
+const { Admissions } = await import("./Admissions.tsx");
+win.scrollTo = () => {};
+render(React.createElement(Admissions, { enrolled: r => (receipt = r), book: () => {} }));
+await click("Fictional student");
+await click("Documents");
+change("Document type", "Signature");
+await screen.findByText(/Enrollment required before signing/);
+assert.equal(screen.queryByLabelText("Sign enrollment here"), null);
+assert.equal(screen.queryByText("Save signed enrollment"), null);
+await click("Continue enrollment");
+await click(/Review Car Learner/);
+// The legacy proposal fixture can return an enquiry without a saved birth date.
+if (screen.queryByText("Save enquiry")) {
+  change("Date of birth", "2000-01-01");
+  await click("Save enquiry");
+}
 await click("Review");
 await click("Enroll student");
 await waitFor(() => assert.equal(receipt?.availableCredits, 20));
+assert.equal(receipt.studentId, pending.id);
 cleanup();
 const learner = crypto.randomUUID();
 await run("insert into profiles(id,role) values($1,'learner')", [learner]);
@@ -107,9 +128,13 @@ await click("Review answers");
 await screen.findByText(/Road signs · \d+\/10/);
 await click("Documents");
 await screen.findByText("Private documents");
+change("Document type", "Signature");
+await screen.findByLabelText("Sign enrollment here");
+assert.equal(screen.getByText("Save signed enrollment").disabled, false);
+assert.equal(screen.queryByText("Continue enrollment"), null);
 cleanup();
 const upload = async (studentId, enrollmentId) => {
-  const form = new Map();
+  const form = new UploadForm();
   form.set("studentId", studentId);
   form.set("enrollmentId", enrollmentId);
   form.set("kind", "Signature");
@@ -120,12 +145,11 @@ const upload = async (studentId, enrollmentId) => {
       type: "image/png",
     }),
   );
-  return handle({
-    url: "https://example.invalid/api/documents",
+  return handle(new Request("https://example.invalid/api/documents", {
     method: "POST",
-    headers: new Headers({ "Idempotency-Key": crypto.randomUUID() }),
-    formData: async () => form,
-  });
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+    body: form,
+  }));
 };
 assert.equal(
   (await upload(crypto.randomUUID(), receipt.enrollmentId)).status,
@@ -155,6 +179,32 @@ actor = staff;
 assert.equal((await postDoc("verify")).status, 200);
 actor = null;
 assert.equal((await fetch("/api/enquiries")).status, 401);
+const {Timeline}=await import("../licence/Timeline.tsx");
+for(const [staffMode,result,show] of [[true,"fail",true],[true,null,false],[false,"fail",false]]) {
+  cleanup();
+  const profile={student:{id:receipt.studentId,name:"Test"},documents:[],lessons:[],enrollments:[],
+    licence:{id:"old",issuedOn:"2025-01-01",stage:"Further training"},
+    tests:[{licenceId:"old",id:"attempt",result,attemptNumber:1,startsAt:"2025-02-10T04:00Z"}]};
+  render(React.createElement(Timeline,{profile,staff:staffMode}));
+  assert.equal(Boolean(screen.queryByText("Record renewed licence")),show);
+  if(show) assert.equal(screen.getByLabelText("LL issued on").value,"");
+}
+cleanup();
+// The proposal fixture changes Car + Licence to 22 x 50. Render its revised terms too.
+const {default:Sign}=await import("../../app/sign/page.tsx");
+const {signing}=await import("../enrollment/signing.server.ts");
+Object.assign(globalThis,{history:win.history,location:win.location});
+for (const [course,minutes,count] of [["Two-Wheeler",30,10],["Car Learner",45,20],["Car + Licence",50,22],["Refresher",60,1]]) {
+  cleanup();
+  const {rows:[terms]}=await db.query("select to_jsonb(c) terms,price_paise,practical_count,duration_minutes from courses c where name=$1",[course]);
+  const mockQuery=async()=>({rows:[{...terms,name:"Test learner"}]});
+  const preview=await signing(mockQuery,"test");
+  globalThis.fetch=async()=>Response.json({data:preview});
+  render(React.createElement(Sign));
+  await screen.findByText(count+" "+(count===1?"lesson":"lessons")+" of "+minutes+" minutes");
+  assert.ok(screen.getByText(t=>t.startsWith(course+" ·")));
+}
+cleanup();
 await db.close();
 win.close();
 console.log(

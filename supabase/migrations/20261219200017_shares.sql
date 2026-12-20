@@ -1,0 +1,1 @@
+create table firstgear_private.shares(id uuid primary key default gen_random_uuid(),digest text unique not null,created_by uuid not null references profiles,expires timestamptz not null,revoked timestamptz,snapshot jsonb not null,minute timestamptz,hits int not null default 0);

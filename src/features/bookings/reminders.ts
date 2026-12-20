@@ -14,7 +14,10 @@ const due = ` from notifications n left join bookings b on n.event_key='lesson:'
  where n.sent_at is null and n.failed_at is null and n.due_at<=now()
  and (
    (b.status='confirmed' and b.starts_at>now() and s.id is not null)
-   or ((n.event_key like 'll:%' or n.event_key like 'fleet:%') and n.due_at >= date_trunc('day',now(),'Asia/Kolkata'))
+   or (n.event_key like 'dues:%' and n.due_at>now()-interval '48 hours' and exists(select from firstgear_private.dues d where d.id::text=split_part(n.event_key,':',2) and d.profile_id=n.recipient_id and age>=0))
+   -- Licence text says "today" or "in N days". Do not deliver yesterday's relative date.
+   or (n.event_key like 'll:%' and n.due_at >= date_trunc('day', now(), 'Asia/Kolkata'))
+   or (n.event_key like 'fleet:%' and n.due_at > now()-interval '48 hours')
    or ((n.event_key like 'breakdown:%' or n.event_key like 'vehicle:%') and n.due_at>now()-interval '24 hours')
  )
  and ($1::boolean or n.event_key like 'breakdown:%' or n.event_key like 'vehicle:%')`;
@@ -92,12 +95,43 @@ export async function queueFleetNotices(q: Query) {
       ('Insurance',v.ops->>'insuranceExpiresOn'),('Documents',v.ops->>'documentExpiresOn'),
       ('Service',v.ops->>'serviceDueOn')) k(label,due)
     where v.status<>'inactive'
+    union all select v.id,v.registration,'Paper '||p.kind,p.expires::text,(now() at time zone 'Asia/Kolkata')::date
+    from vehicles v join firstgear_private.papers p on p.vehicle=v.id where not p.archived and p.verified_by is not null and v.status<>'inactive'
   )
   insert into notifications(recipient_id,event_key,due_at,message)
   select p.id,'fleet:'||c.id||':'||c.label||':'||c.due||':'||d.days,now(),
     c.registration||' - '||c.label||' due '||c.due
   from checks c cross join (values(30),(7),(1),(0)) d(days)
   join profiles p on p.role in ('admin','staff')
-  where c.due=to_char(c.today+d.days,'YYYY-MM-DD')
+  where c.due in (to_char(c.today+d.days,'YYYY-MM-DD'),to_char(c.today+d.days-1,'YYYY-MM-DD')) and c.due>=to_char(c.today,'YYYY-MM-DD')
   on conflict(recipient_id,event_key) do nothing`);
+}
+
+export function deliveryAdapter(){
+  const url = process.env.REMINDER_WEBHOOK;
+  const token = process.env.REMINDER_TOKEN;
+  async function send(row: Reminder) {
+    if (!url || new URL(url).protocol !== "https:" || !token)
+      throw Error("Configure a trusted HTTPS reminder webhook and token");
+    const response = await fetch(url, {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
+        "Idempotency-Key": row.id,
+      },
+      body: JSON.stringify(row),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw Error("Reminder delivery failed");
+  }
+  return url && token ? send : undefined;
+}
+
+export async function dispatchUrgent(run: Run, send?: (row: Reminder)=>Promise<void>) {
+ if (!send) return;
+ for(let i=0;i<100;i++){
+   if(!await deliverOne(run,send,false)) break;
+ }
 }

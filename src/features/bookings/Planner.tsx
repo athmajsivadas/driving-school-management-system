@@ -203,6 +203,7 @@ export default function Planner({ token }: { token: string }) {
       <main>
         <small>FIRSTGEAR / PUNE</small>
         <h1>Lesson planner</h1>
+        {token === "demo" && <p>Waitlist is unavailable in admin demo mode. Only learners can watch a slot.</p>}
         {message && (
           <aside role="status">
             {message} <button onClick={() => tell("")}>Dismiss</button>

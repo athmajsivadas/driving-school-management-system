@@ -29,6 +29,22 @@ const steps = [
   ["20261219130004_integrity", "to_regclass('public.booking_student_interval')"],
   ["20261219130005_limits", "to_regclass('firstgear_private.api_limits')"],
   ["20261219130006_replay", "to_regclass('public.request_log_age')"],
+  ["20261219200001_category", "to_regprocedure('public.vehicle_eligible(text,jsonb,timestamptz)')"],
+  ["20261219200002_ll_reconcile", "nullif(strpos(pg_get_functiondef('firstgear_private.school_action(uuid,text,jsonb,text)'::regprocedure),'::date on conflict(recipient_id,event_key) do nothing'),0)"],
+  ["20261219200004_expiry", "nullif(strpos(pg_get_functiondef('firstgear_private.school_action(uuid,text,jsonb,text)'::regprocedure),'::date>least(l.expires_on'),0)"],
+  ["20261219200005_renewal", "to_regclass('public.current_licence')"],
+  ["20261219200006_supersede", "to_regprocedure('firstgear_private.clear_vehicle_notice()')"],
+  ["20261219200008_interruptions", "to_regclass('firstgear_private.interruptions')"],
+  ["20261219200009_pickup", "(select 1 from information_schema.columns where table_name='students' and column_name='pickup_minutes')"],
+  ["20261219200010_classes", "to_regclass('firstgear_private.rooms')"],
+  ["20261219200011_papers", "to_regclass('firstgear_private.papers')"],
+  ["20261219200012_movements", "(select 1 from information_schema.columns where table_name='vehicle_usage' and column_name='purpose')"],
+  ["20261219200013_identity", "to_regclass('firstgear_private.business')"],
+  ["20261219200014_series", "to_regclass('firstgear_private.series')"],
+  ["20261219200015_corrections", "to_regclass('firstgear_private.corrections')"],
+  ["20261219200016_dues", "to_regclass('firstgear_private.dues')"],
+  ["20261219200017_shares", "to_regclass('firstgear_private.shares')"],
+  ["20261220000001_invites", "to_regclass('firstgear_private.invites')"],
 ];
 
 const preflight = `
@@ -45,6 +61,7 @@ begin
  end if;
 end $check$;`;
 
+const verified = "Verified FirstGear through " + steps.at(-1)[0] + ".";
 const verify = `
 do $check$
 declare t text; f text;
@@ -91,6 +108,9 @@ begin
    raise exception 'Review migrations incomplete';
  end if;
  perform booking_id from vehicle_usage limit 0;
+ ${steps.map(([name, marker]) =>
+    `if ${marker} is null then raise exception 'Missing release step ${name}'; end if;`
+  ).join("\n ")}
 end $check$;`;
 
 const changes = steps
@@ -115,7 +135,7 @@ if (mode === "sql") {
   process.stdout.write(
     "begin;\n" +
       sql +
-      "\ncommit;\nselect 'FirstGear review migrations verified' as result;\n",
+      `\ncommit;\nselect '${verified}' as result;\n`,
   );
 } else if (mode === "apply" || mode === "check") {
   const db = new Client({
@@ -131,7 +151,7 @@ if (mode === "sql") {
     await db.query("begin");
     await db.query(mode === "apply" ? sql : preflight + verify);
     await db.query("commit");
-    console.log("Verified FirstGear through 20261219130006_replay.");
+    console.log(verified);
   } catch (error) {
     await db.query("rollback").catch(() => {});
     console.error(

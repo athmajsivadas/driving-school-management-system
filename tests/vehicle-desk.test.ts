@@ -44,7 +44,10 @@ test("reception registers a car, owner updates insurance and learner is denied",
     await assert.rejects(save(learner, car), /FORBIDDEN/);
     await save(staff, car);
     const get = async () => {
-      const data = await run((q) => overview(q, staff));
+      const data = await run((q) => overview((sql,params) => {
+        assert.doesNotMatch(sql,/\b(?:instructors|shifts|leaves)\b/i);
+        return q(sql,params);
+      }, staff));
       assert.ok(data.role === "staff");
       const vehicle = data.vehicles.find(
         (v) => v.registration === car.registration,
@@ -53,9 +56,16 @@ test("reception registers a car, owner updates insurance and learner is denied",
       return vehicle;
     };
     const { id } = await get();
+    const impact=(actor:typeof staff)=>run(q=>execute(q,actor,"vehicleImpact",null,{id},crypto.randomUUID()));
+    await assert.rejects(impact(learner),/FORBIDDEN/);
+    assert.deepEqual(await impact(staff),[]);
     await save(admin, { ...car, id, insurance: "QA renewed" });
     assert.equal((await get()).insurance, "QA renewed");
-    await assert.rejects(save(staff, { ...car, id, odometer: 1 }));
+    const before = await get();
+    await assert.rejects(save(staff, { ...car, id, odometer: 1 }), {message:"ODOMETER_DECREASE"});
+    assert.deepEqual(await get(),before);
+    await save(staff, { ...car, id, odometer: 31 });
+    assert.equal((await get()).odometer,31);
   } finally {
     await db.close();
   }

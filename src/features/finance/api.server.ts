@@ -16,7 +16,9 @@ export const schemas={
     photoPath:z.string().regex(/^breakdowns\/[a-f0-9-]+\/[a-f0-9-]+\.(jpg|png|webp)$/).optional()}),
   instructors:z.strictObject({id:uuid.optional(),name:text,phone,active:z.boolean(),womanInstructor:z.boolean().optional(),
     qualifications:z.array(category).min(1).max(2),preferences:z.string().max(500),hourlyRatePaise:z.number().int().min(0).max(2147483647).optional(),experienceYears:z.number().int().min(0).max(80)}),
-  vehicles:z.strictObject({id:uuid.optional(),registration:text,model:text,vehicleType:category,dualControl:z.boolean(),
+  interruption:z.strictObject({bookingId:uuid,incidentId:uuid,minutes:z.number().int().nonnegative(),decision:z.enum(['replace','reschedule','close']),start:instant.optional()}),
+  vehicleImpact:z.strictObject({id:uuid}),
+  vehicles:z.strictObject({reviewed:z.array(uuid).optional(),id:uuid.optional(),registration:text,model:text,vehicleType:category,dualControl:z.boolean(),
     odometer:z.number().int().nonnegative().max(2147483647),insurance:text,insuranceExpiresOn:date,documentExpiresOn:date,serviceDueOn:date,
     serviceDueKm:positive,status:z.enum(['available','maintenance','inactive'])}),
   shifts:z.strictObject({instructorId:uuid,from:date,weekdays:z.array(z.number().int().min(0).max(6)).min(1),
@@ -27,7 +29,7 @@ export const schemas={
   usage:z.strictObject({bookingId:uuid,driver:z.enum(['learner','instructor']),startsAt:instant,endsAt:instant}).refine(v=>Date.parse(v.startsAt)<Date.parse(v.endsAt)),
   settlePayroll:z.strictObject({bookingId:uuid}),
   repair:z.strictObject({breakdownId:uuid,notes:text}),
-  invoices:z.strictObject({enrollmentId:uuid}),
+  invoices:z.strictObject({enrollmentId:uuid,taxBasisPoints:z.number().int().min(0).max(10000).optional()}),
   fuel:z.strictObject({vehicleId:uuid,filledAt:instant,litres:z.number().positive().max(2147483647).multipleOf(0.001),odometer:z.number().int().nonnegative().max(2147483647),amountPaise:positive}),
   service:z.strictObject({vehicleId:uuid,servicedOn:date,notes:text,amountPaise:positive,serviceDueOn:date,serviceDueKm:positive}),
   fine:z.strictObject({vehicleId:uuid,occurredAt:instant,details:text,amountPaise:positive,usageId:uuid.optional(),paid:z.boolean()}),
@@ -59,6 +61,10 @@ export function handler(db:Backend,action:Action){
       return Response.json({data:await db.execute(action,id??null,parsed.data,key)},{headers:{'Cache-Control':'private, no-store'}})
     }catch(e){
       const code=e instanceof Error?e.message:''
+      if(code==="ODOMETER_DECREASE")return fail(422,code,"Odometer cannot be lower than the saved reading.");
+
+      if(code==='TAX_REQUIRED')return fail(422,code,'Ask the owner to enter the approved course tax rate before invoicing.')
+      if(code==='TAX_LOCKED')return fail(409,code,'The enrollment rate is already set. Refresh before invoicing.')
       const status=({FORBIDDEN:403,NOT_FOUND:404,KEY_REUSED:409,OVERPAYMENT:409,VEHICLE_UNAVAILABLE:409,INVALID_INPUT:422} as Record<string,number>)[code]
       return typeof status==='number'?fail(status,code,'Check access and refresh the record.'):fail(500,'FAILED','Could not complete request. Retry with the same key.')
     }

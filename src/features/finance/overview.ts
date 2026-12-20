@@ -23,12 +23,12 @@ export async function overview(q: Query, actor: Session, summary=false) {
     offers: await extraOffers(q,extraWarnings),
     extraWarnings,
     extraPrice:(await rows<{price:number;tax:number}>("select price_paise price,tax_bps tax from extra_lesson_price"))[0]??null,
-    enrollments: await rows<{ id: string; label: string }>(
-      `select e.id,s.name||' · '||c.name label from enrollments e join students s on s.id=e.student_id join courses c on c.id=e.course_id where not exists(select 1 from invoices where enrollment_id=e.id and not is_extra)`,
+    enrollments: await rows<{ id: string; label: string; needsTax: boolean }>(
+      `select e.id,(e.terms->>'taxBasisPoints' is null) as "needsTax",s.name||' · '||c.name label from enrollments e join students s on s.id=e.student_id join courses c on c.id=e.course_id where not exists(select 1 from invoices where enrollment_id=e.id and not is_extra)`,
     ),
   });
   if (actor.role === "staff")
-    return { role: "staff" as const, vehicles: (await queries(q).roster()).vehicles, ...(await billing()) };
+    return { role: "staff" as const, vehicles: await queries(q).readVehicles(), ...(await billing()) };
   const compact = summary && !instructor;
   const lessons = compact ? [] : await rows<{
     id: string;
@@ -78,19 +78,22 @@ export async function overview(q: Query, actor: Session, summary=false) {
     category: string;
     amountPaise: number;
     incurredOn: string;
+    schoolFine:boolean;
     description: string;
   }>(
-    `select id "sourceId",vehicle_id "vehicleId",category,amount_paise "amountPaise",incurred_on::text "incurredOn",coalesce(details->>'notes',details->>'details',details->>'litres'||' L') description from fleet_events order by incurred_on desc`,
+    `select details->>'bearer'='school' "schoolFine",id "sourceId",vehicle_id "vehicleId",category,amount_paise "amountPaise",incurred_on::text "incurredOn",coalesce(details->>'notes',details->>'details',details->>'litres'||' L') description from fleet_events order by incurred_on desc`,
   );
   const usage = compact ? [] : await rows<import("../maintenance/fleet").Usage>(
     `select id,vehicle_id "vehicleId",actual_driver_id "actualDriverId",instructor_id "instructorId",student_id "studentId",starts_at "startsAt",ends_at "endsAt" from vehicle_usage`,
   );
   const metrics: Metrics = {
+    payrollLines:await rows("select (b.starts_at at time zone 'Asia/Kolkata')::date::text date,(p.actual_minutes::bigint*p.rate_paise+30)/60 amount from payroll p join bookings b on b.id=p.booking_id where b.status='completed'"),
+    drives:await rows("select v.registration vehicle,(b.starts_at at time zone 'Asia/Kolkata')::date::text date from bookings b join vehicles v on v.id=b.vehicle_id where b.status='completed' and b.kind in ('practical','extra','trial')"),
     invoices: compact ? await invoices() : accounts.invoices,
     expenses: history
-      .filter((e) => e.category !== "fine")
+      .filter((e) => e.category !== "fine"||e.schoolFine)
       .map((e) => ({
-        vehicleId: e.vehicleId,
+        vehicleId: data.vehicles.find(v=>v.id===e.vehicleId)?.registration??e.vehicleId,
         category: e.category,
         sourceId: e.sourceId,
         amountPaise: e.amountPaise,
@@ -166,7 +169,7 @@ export async function overview(q: Query, actor: Session, summary=false) {
       activeInstructors: data.instructors.filter((i) => i.active).length,
       expiringLicences: (
         await one(
-          "select count(*)::int n from licences where stage <> 'Passed' and expires_on between $1::date and $1::date+30",
+          "select count(*)::int n from licences where archived_at is null and stage <> 'Passed' and issued_on is not null and least(expires_on,(issued_on+interval '6 months')::date) between $1::date and $1::date+30",
           today,
         )
       ).n,

@@ -1,3 +1,5 @@
+import { Issue } from "@/features/bookings/service";
+import { apiError } from "@/lib/api-error";
 // /api/documents/sign - Use a temporary signing token to open or complete an enrollment signature.
 import { allowedSize } from "@/features/enrollment/documents";
 import { z } from "zod";
@@ -38,17 +40,13 @@ export async function POST(req: Request) {
     const bytes = file ? new Uint8Array(await file.arrayBuffer()) : undefined;
     return reply({ data: await transaction((q) => signing(q, token, bytes)) });
   } catch (error) {
+    if (error instanceof Issue) return apiError(error.status, error.code, error.message);
     const code = error instanceof Error ? error.message : "";
-    const expired = ["EXPIRED", "ALREADY_COLLECTED"].includes(code);
-    return reply(
-      {
-        error: {
-          message: expired
-            ? "This signing link expired or was used. Ask staff for a new link."
-            : "Unable to process this signing request.",
-        },
-      },
-      expired ? 410 : code === "DENIED" ? 403 : 400,
-    );
+    if (code === "INCOMPLETE_TERMS")
+      return apiError(422, code, "Enrollment terms are incomplete or inconsistent. Ask staff to check the agreement before signing.");
+    if (code === "EXPIRED" || code === "ALREADY_COLLECTED")
+      return apiError(410, "EXPIRED", "This signing link expired or was used. Ask staff for a new link.");
+    if (code === "DENIED") return apiError(403, code, "Access denied.");
+    return apiError(400, "INVALID", "Unable to process this signing request.");
   }
 }

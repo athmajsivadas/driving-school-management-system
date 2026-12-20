@@ -11,6 +11,9 @@ export function Breakdown({vehicleId,send,admin=false,initial}:{vehicleId:string
  <Input name="severity" label="Severity" options={['minor','major','critical']}/></Submit>:
  <><p role="status">{result.reassignedCount+result.unresolvedCount} affected · {result.reassignedCount} reassigned · {result.unresolvedCount} need staff review</p>
  {result.lessons?.map(l=><p key={l.bookingId}>{l.bookingId} · {l.replacementId??'Manual review'}</p>)}
+ {admin&&result.lessons?.filter(l=>!l.replacementId).map(l=><details key={l.bookingId}><summary>Resolve interrupted practical lesson {l.bookingId}</summary>
+ <Submit label="Resolve interruption" confirm="Record teaching time and settle this lesson?" run={(f,k)=>send('interruption',{bookingId:l.bookingId,incidentId:result.breakdownId,minutes:Number(f.get('minutes')),decision:str(f,'decision'),start:str(f,'start')?str(f,'start')+':00+05:30':undefined},k)}>
+ <Input name="minutes" type="number" label="Minutes taught before breakdown"/><Input name="decision" label="Decision" options={['replace','reschedule','close']}/><Input optional name="start" type="datetime-local" label="Rescheduled start (IST)"/></Submit></details>)}
  {admin&&<Submit label="Complete repair" confirm="Restore vehicle availability?" run={async(f,k)=>{await send('repair',{breakdownId:result.breakdownId,notes:str(f,'notes')},k);set(undefined)}}>
  <Input name="notes" label="Repair work completed"/></Submit>}</>}</section>
 }

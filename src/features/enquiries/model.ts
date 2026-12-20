@@ -30,6 +30,7 @@ export const enrollment = z
   })
   .strict();
 export type Receipt = {
+  invitation?: import("../enrollment/accounts").InviteResult;
   studentId: string;
   enrollmentId: string;
   availableCredits: number;

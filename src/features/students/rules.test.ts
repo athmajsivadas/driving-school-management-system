@@ -10,9 +10,17 @@ test("calendar dates and Pune midnight", () => {
   assert.equal(t.eligibleOn, "2027-01-31");
   assert.equal(t.expiry, "2027-07-01");
   assert.ok(t.eligible);
+  assert.equal(timeline("2027-01-01", null, "2027-01-30").eligible, false);
+  const last = timeline("2027-01-01", null, "2027-07-01");
+  assert.equal(last.alert, "Expires today");
+  assert.ok(last.eligible);
   assert.equal(timeline("2026-08-31", null, "2027-02-28").expiry, "2027-02-28");
   assert.equal(
     timeline("2027-01-01", "2027-06-01", "2027-06-01").eligible,
+    true,
+  );
+  assert.equal(
+    timeline("2027-01-01", null, "2027-07-02").eligible,
     false,
   );
 });

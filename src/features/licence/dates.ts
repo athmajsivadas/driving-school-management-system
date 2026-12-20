@@ -32,8 +32,8 @@ export function timeline(
     expiry,
     discrepancy: !!recorded && recorded !== expiry,
     alert:
-      days <= 0 ? "Expired" : days <= 30 ? "Expires in " + days + " days" : "",
-    eligible: today >= eligibleOn && today < until,
+      days < 0 ? "Expired" : days === 0 ? "Expires today" : days <= 30 ? "Expires in " + days + " days" : "",
+    eligible: today >= eligibleOn && today <= until,
   };
 }
 export const appointment = z

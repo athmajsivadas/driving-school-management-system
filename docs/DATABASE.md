@@ -69,3 +69,44 @@ The database owner may schedule SELECT firstgear_private.compact_replays() after
 The reminder worker queues fleet date alerts at 30, 7, 1 and 0 days for staff and admins. Licence and fleet dates use Pune time. Breakdown notices can be delivered outside routine delivery hours. Pending pickups remain eligible for a compliant replacement until the lesson starts. RTO vehicles require manual review.
 
 Admin and staff can register and update vehicles via POST /api/operations/vehicles. Staff receive vehicle records through the operations overview. The existing vehicle ops fields hold the paperwork dates and readings. Open breakdowns require repair first.
+
+## Finish migrations
+
+Apply after 20261219130006_replay. New files in order follow.
+
+1. `20261219200001_category.sql`
+2. `20261219200002_ll_reconcile.sql`
+3. `20261219200004_expiry.sql`
+4. `20261219200005_renewal.sql`
+5. `20261219200006_supersede.sql`
+6. `20261219200008_interruptions.sql`
+7. `20261219200009_pickup.sql`
+8. `20261219200010_classes.sql`
+9. `20261219200011_papers.sql`
+10. `20261219200012_movements.sql`
+11. `20261219200013_identity.sql`
+12. `20261219200014_series.sql`
+13. `20261219200015_corrections.sql`
+14. `20261219200016_dues.sql`
+15. `20261219200017_shares.sql`
+16. `20261220000001_invites.sql`
+
+For an existing deployment, first verify a restorable backup and rehearse against a staging copy. Check for custom RPC changes because guarded function replacements abort on unexpected definitions. Run npm run db:check, inspect node scripts/release-db.mjs sql, then use npm run db:apply during a maintenance window, followed by npm run db:check. The server role must be able to access firstgear_private. Keep this schema outside the exposed API. Never run the seed against hosted data. Verify the owner, staff, teacher, learner and guardian accounts before enabling delivery.
+
+Private tables store interrupted lessons, classroom resources, documents, seller identity, annual counters, corrections, instalments and hashed share tokens. The bills, cashbook and dues views calculate effective charges, net payments and installment balances. The public booking vehicle is nullable only for room sessions. Vehicle ops caches the earliest verified paper date. Archived learner licences preserve attempts. Existing invoice identities remain legacy references. The annual counter advances only on a successful insert.
+
+No new NOT VALID checks were added. Inspect pg_constraint for unvalidated checks from 20261219130004_integrity. Resolve any historical exceptions with the owner, then validate booking_state_known and booking_kind_known on bookings, vehicle_state_known on vehicles and enrollment_state_known on enrollments using ALTER TABLE ... VALIDATE CONSTRAINT individually. Do not discard historical rows. Configure FIRSTGEAR_APP_URL before enabling setup emails.
+
+Empty trial searches reuse vehicle_eligible and the current available fleet by category to explain missing time slots. No schema change is required.
+
+### Learner account setup
+After enrollment commits, the server requests Supabase email signup, checks the new Auth ID and signup challenge, and atomically creates a learner profile and links students.profile_id. The server DB role needs read access to auth.users. Existing identities and partial provisioning conflicts require manual review. The private invites table records request and recipient digests, enrollment, time and outcome. Only the server database role should have access. Enable email signup, confirmations and custom SMTP for customer delivery. Every deployment must configure FIRSTGEAR_APP_URL with their HTTPS origin and allow its /set-password URL. Keep the confirmation template link pointing to {{ .ConfirmationURL }}.
+
+### Runtime and tooling settings
+
+- VERCEL and VERCEL_ENV are platform metadata. VERCEL selects trusted platform IP handling. VERCEL_ENV no longer supplies a fallback redirect.
+- NODE_ENV is set by Next.js. Demo data requires development mode.
+- PGPORT and PGUSER select the local disposable PostgreSQL cluster for the rush test.
+- FIRSTGEAR_PUBLIC_CA is injected by next.config.mjs from the bundled public certificate. Do not populate it with private key material.
+
+For an enrollment missing terms.taxBasisPoints, the owner may supply the approved rate while issuing the first course invoice. The server locks the enrollment and saves the missing field and invoice in one transaction. Existing rates and invoiced terms cannot be overwritten. No schema migration is needed.

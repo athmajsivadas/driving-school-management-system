@@ -54,6 +54,7 @@ const post = {
   ],
   enquiries: ["enquiry", enquiry],
   enrollments: ["enroll", enrollment],
+  "enrollments/invite": ["invite", z.object({enrollmentId:id}).strict()],
   "enrollments/finish": ["finish", record],
   licences: ["licence", licence],
   "rto-tests": ["rto", appointment],
@@ -128,9 +129,14 @@ const errors: Record<string, [number, string]> = {
     409,
     "This document is already on file. Refresh the learner record.",
   ],
+  INVITE_COOLDOWN: [429,"Wait 60 seconds before requesting another setup email."],
+  EMAIL_REQUIRED: [422,"Add the learner’s email to the enquiry before enrollment."],
+  DELIVERY: [503,"Email could not be sent. Check mail settings or retry later."],
   AUTH: [401, "Sign in to continue."],
   DENIED: [403, "You cannot access this record."],
   MISSING: [404, "Record not found."],
+  MULTIPART_REQUIRED: [415, "Use multipart/form-data to upload a document."],
+  MALFORMED_UPLOAD: [400, "Could not read the multipart upload."],
   INVALID: [422, "Check the submitted details and eligibility."],
   CONFLICT: [409, "This record has changed. Refresh and try again."],
   SLOT_CONFLICT: [409, "Choose another time."],
@@ -216,7 +222,11 @@ export function routes(backend: Backend) {
           }
         } else throw Error("MISSING");
       } else if (request.method === "POST" && path === "documents") {
-        const form = await request.formData();
+        if (!/^multipart\/form-data(?:\s*;|$)/i.test(request.headers.get("content-type") ?? ""))
+          throw Error("MULTIPART_REQUIRED");
+        const form = await request.formData().catch(() => {
+          throw Error("MALFORMED_UPLOAD");
+        });
         const studentId = id.parse(form.get("studentId")),
           kind = z.enum(kinds).parse(form.get("kind"));
         const profile = (await invoke("profile", { studentId })) as {

@@ -1,5 +1,6 @@
 "use client";
 import { api, local, type Profile } from "../students/client";
+import {application} from "./application";
 import { timeline } from "./dates";
 import { Field, grid, primary, button, panel, useAction } from "../students/ui";
 // Show the learner's current stage and the actions available after the latest test attempt.
@@ -33,12 +34,20 @@ export function Timeline({
   );
   // The API returns attempts newest first. The latest result controls the follow-up options.
   const next = p.tests[0];
+  const renewing = Boolean(next?.result && next.licenceId === l?.id);
   return (
     <section className={panel}>
       <h2 className="text-2xl font-semibold">
         Licence · {l?.stage ?? "Documents"}
       </h2>
       {notice}
+      <details><summary>Application checklist</summary>
+      <article id="application-sheet">
+      <h3>Driving licence application helper - not an official government form</h3>
+      {application(p).map((line,i)=><p key={i}>{line}</p>)}
+      </article>
+      <style>{`@media print {body:has(#application-sheet[data-print]) * {visibility:hidden} #application-sheet[data-print],#application-sheet[data-print] *{visibility:visible!important} #application-sheet[data-print]{position:absolute;inset:0;background:white}}`}</style>
+      <button className={button} onClick={()=>{const el=document.getElementById("application-sheet")!;el.dataset.print="yes";try{window.print()}finally{delete el.dataset.print}}}>Print helper</button></details>
       <ol className="grid gap-2 sm:grid-cols-5">
         {["Documents", "Applied", "Issued", "Scheduled", "Passed"].map(
           (step, i) => {
@@ -80,12 +89,12 @@ export function Timeline({
           }
         >
           <h3>
-            {t.daysRemaining === 0
+            {t.alert === "Expired"
               ? "Learner licence expired"
-              : t.daysRemaining + " days until expiry"}
+              : t.daysRemaining === 0 ? "Expires today" : t.daysRemaining + " days until expiry"}
           </h3>
           <p>
-            Test window · {t.eligibleOn} to before {t.until}
+            Test window · {t.eligibleOn} through {t.until}
           </p>
         </div>
       )}
@@ -106,8 +115,9 @@ export function Timeline({
           )}
         </>
       )}
-      {staff && !next && (
+      {staff && (!next || next.result) && (
         <form
+          key={l?.id}
           className={grid}
           onSubmit={(e) => {
             e.preventDefault();
@@ -115,7 +125,7 @@ export function Timeline({
             void run(async () => {
               await api("licences", {
                 studentId,
-                stage: f.get("stage"),
+                stage: renewing ? "Issued" : f.get("stage"),
                 issuedOn: f.get("issue") || null,
                 expiresOn: f.get("expiry") || null,
               });
@@ -123,25 +133,28 @@ export function Timeline({
             });
           }}
         >
-          <Field label="Application stage">
+          {renewing ? (
+            <p>Enter a later issue date. Earlier attempts stay on the previous licence.</p>
+          ) : <Field label="Application stage">
             <select name="stage" defaultValue={l?.stage}>
               {["Documents", "Applied", "Issued"].map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>
-          </Field>
+          </Field>}
           <Field label="LL issued on">
-            <input name="issue" type="date" defaultValue={l?.issuedOn ?? ""} />
+            <input name="issue" type="date" required={renewing}
+              defaultValue={renewing ? "" : l?.issuedOn ?? ""} />
           </Field>
           <Field label="Recorded expiry">
             <input
               type="date"
               name="expiry"
-              defaultValue={l?.expiresOn ?? ""}
+              defaultValue={renewing ? "" : l?.expiresOn ?? ""}
             />
           </Field>
           <button className={primary} disabled={busy}>
-            Update licence
+            {renewing ? "Record renewed licence" : "Update licence"}
           </button>
         </form>
       )}
@@ -201,8 +214,12 @@ export function Timeline({
               Book follow-up training - {e.terms.name}
             </button>
           )}
-          {!p.enrollments.some(e => e.status === "active" && e.availableCredits > 0) &&
-            <p>Ask the office for an extra lesson quote. Full payment adds the booking credit.</p>}
+          {p.payments?.extraTraining?.map((message, i) => (
+            <p key={i}>{message}</p>
+          ))}
+          {!p.payments?.extraTraining?.length &&
+            !p.enrollments.some(e => e.status === "active" && e.availableCredits > 0) &&
+            <p>Contact reception to check training eligibility and billing.</p>}
         </div>
       )}
       {staff && l && t && (!next || next.result === "fail") && (
@@ -212,6 +229,7 @@ export function Timeline({
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             void run(async () => {
+              if(await api<boolean>("desk",{action:"balance",student:studentId})&&!window.confirm("Outstanding balance. Continue with the RTO booking?"))return;
               await api("rto-tests", {
                 licenceId: l.id,
                 vehicleId: f.get("vehicle"),
@@ -235,6 +253,7 @@ export function Timeline({
                 required
                 name={x}
                 min={t.eligibleOn + "T00:00"}
+                max={t.until + "T23:59"}
                 type="datetime-local"
               />
             </Field>

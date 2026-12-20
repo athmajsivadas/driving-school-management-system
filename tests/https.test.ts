@@ -101,7 +101,12 @@ test("fleet due notices deduplicate and urgent breakdowns deliver outside routin
  const run=<T>(work:(q:import("../src/lib/db").Query)=>Promise<T>)=>db.transaction(tx=>work((s,p)=>tx.query(s,p)));
  try {
    await db.exec("update vehicles set ops=ops||jsonb_build_object('insuranceExpiresOn',to_char((now() at time zone 'Asia/Kolkata')::date+7,'YYYY-MM-DD')) where id=(select id from vehicles limit 1)");
+   assert.equal(await deliverOne(run),false);
+   assert.equal((await db.query("select id from notifications")).rows.length,0);
    await run(queueFleetNotices); await run(queueFleetNotices);
+   const before=(await db.query("select * from notifications order by id")).rows;
+   assert.equal(await deliverOne(run),true);
+   assert.deepEqual((await db.query("select * from notifications order by id")).rows,before);
    assert.equal((await db.query("select 1 from notifications where event_key like 'fleet:%' and recipient_id=$1",[demoId])).rows.length,1);
    assert.equal(await deliverOne(run,async()=>{},false),false);
    await db.query("insert into notifications(recipient_id,event_key,due_at,message) values($1,'breakdown:test',now(),'Urgent')",[demoId]);

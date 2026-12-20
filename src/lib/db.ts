@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Pool } from "pg";
-import { postgresUrl } from "./postgres.mjs";
+import { poolOptions } from "./postgres.mjs";
 import { PGlite } from "@electric-sql/pglite";
 export const demo =
   process.env.NODE_ENV === "development" && process.env.FIRSTGEAR_DEMO === "1";
@@ -23,6 +23,22 @@ const demoMigrations = [
   "20261219130004_integrity",
   "20261219130005_limits",
   "20261219130006_replay",
+  "20261219200001_category",
+  "20261219200002_ll_reconcile",
+  "20261219200004_expiry",
+  "20261219200005_renewal",
+  "20261219200006_supersede",
+  "20261219200008_interruptions",
+  "20261219200009_pickup",
+  "20261219200010_classes",
+  "20261219200011_papers",
+  "20261219200012_movements",
+  "20261219200013_identity",
+  "20261219200014_series",
+  "20261219200015_corrections",
+  "20261219200016_dues",
+  "20261219200017_shares",
+  "20261220000001_invites",
 ];
 
 // Tests and demo mode build a temporary school in memory using PGlite and fictional records.
@@ -33,6 +49,7 @@ export async function fixture() {
   await db.exec(
     "create role service_role; create role anon; create role authenticated; create schema auth; create function auth.uid() returns uuid language sql as $$ select current_setting('request.jwt.claim.sub',true)::uuid $$;",
   );
+  await db.exec(readFileSync("supabase/migrations/003_https.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/004_dashboard.sql", "utf8"));
   for (const file of demoMigrations)
     await db.exec(readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
@@ -61,9 +78,10 @@ export async function transaction<T>(run: (q: Query) => Promise<T>) {
   }
   if (!process.env.DATABASE_URL) throw Error("Missing database configuration");
   const client = await (state.fgPool ??= new Pool({
-    connectionString: postgresUrl(
+    ...poolOptions(
       process.env.DATABASE_URL,
       process.env.NEXT_PUBLIC_SUPABASE_URL,
+      process.env.FIRSTGEAR_PUBLIC_CA,
     ),
     max: 4,
     connectionTimeoutMillis: 8000,

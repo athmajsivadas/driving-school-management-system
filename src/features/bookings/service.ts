@@ -112,7 +112,7 @@ export async function schedule(
     if (
       b.status !== "confirmed" ||
       !b.ended ||
-      !["practical", "trial", "extra"].includes(b.kind)
+      !["practical", "trial", "extra","theory","simulator"].includes(b.kind)
     )
       throw new Issue(
         409,
@@ -185,6 +185,7 @@ export async function schedule(
         )
       ).rows[0]
     : null;
+  if (prior?.room_id) throw forbidden();
   if (id && !prior)
     throw new Issue(409, "NOT_ACTIVE", "Lesson is no longer active.");
   // Trial lessons belong to an enquiry and can be cancelled before the learner has an enrollment.
@@ -284,7 +285,7 @@ export async function schedule(
  from times cross join instructors i cross join vehicles v
  cross join (select pickup_buffer($4::uuid,$3::text) as travel) pickup
  where a-travel>now() and ((a at time zone 'Asia/Kolkata')::time - time '06:00')>=travel and b<= (($1::date+time '20:00') at time zone 'Asia/Kolkata')
- and v.status='available' and vehicle_eligible(v.ops,a) and v.vehicle_type=$3 and $3=any(i.qualifications)
+ and v.status='available' and vehicle_eligible(v.vehicle_type,v.ops,a) and v.vehicle_type=$3 and $3=any(i.qualifications)
  and exists(select 1 from shifts where instructor_id=i.id and starts_at<=a-travel and ends_at>=b)
  and not exists(select 1 from leaves where instructor_id=i.id and starts_at<b and ends_at>a-travel)
  and not exists(select 1 from bookings where status='confirmed' and occupied_from<b and ends_at>a-travel and (vehicle_id=v.id or instructor_id=i.id or student_id=$4))
@@ -293,6 +294,21 @@ export async function schedule(
     )
   ).rows;
   // Availability searches stop here. A booking request continues to check the exact selected resources.
+  // Only office trial searches need fleet diagnostics. Keep reservation checks unchanged.
+  if (!selection && trial && options.length === 0) {
+    const fleet = (await q(
+      `select count(*)::int as available,
+              count(*) filter (where vehicle_eligible(vehicle_type,ops,
+                ($1::date + time '12:00') at time zone 'Asia/Kolkata'))::int as eligible
+       from vehicles where status='available' and vehicle_type=$2`,
+      [day, e.vehicle_type],
+    )).rows[0];
+    if (!fleet.eligible) return {
+      slots: options,
+      reason: fleet.available ? "vehicle_checks" : "no_vehicle",
+      vehicleType: e.vehicle_type,
+    };
+  }
   if (!selection) return { slots: options };
   // Recheck the exact time, instructor and vehicle because availability may have changed since the screen loaded.
   const chosen = options.find(

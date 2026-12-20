@@ -8,7 +8,7 @@ FirstGear needs a shared timetable for 10 instructors, 12 cars and 6 scooters. T
 
 Use Node 24. Run `npm ci` and then `npm run demo`. Open the printed localhost URL. This development-only mode uses an in-memory PGlite database with a fictional admin, three learners and 31 days of shifts. Restarting the process resets all data. Select a learner, date, time and vehicle, then book, move or cancel a lesson.
 
-For a new Supabase project, apply all SQL migrations in filename order through 20261219130006_replay. The tracked seed.sql contains fictional fixtures for local execution only. Never apply it to a hosted database. Set the approved course tax in FIRSTGEAR_COURSE_TAX_BPS (0–10000 basis points) or the school.course_tax_bps database setting before enrollment and set instructor hourly rates in Operations.
+For a new Supabase project, apply all SQL migrations in filename order through 20261220000001_invites. Configure FIRSTGEAR_APP_URL for setup emails. The tracked seed.sql contains fictional fixtures for local execution only. Never apply it to a hosted database. Set the approved course tax in FIRSTGEAR_COURSE_TAX_BPS (0–10000 basis points) or the school.course_tax_bps database setting before enrollment and set instructor hourly rates in Operations.
 
 Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY and server-only DATABASE_URL for the same project. The server needs a trusted Postgres connection for admissions, operations, trials and attendance. Practical scheduling and dashboards use authenticated Supabase RPCs. Keep FIRSTGEAR_DEMO off and run npm run dev. Only legacy bucket downloads require server-only SUPABASE_SERVICE_ROLE_KEY. Provision a matching profiles row for each Auth account.
 
@@ -26,7 +26,7 @@ After sign-in, admin, staff, instructor, learner and guardian accounts open /adm
 
 Use /students to record an enquiry, schedule a trial, enroll, manage licences and record attendance. Admins and assigned instructors can save drafts before a lesson ends and publish attendance afterward. Practical lessons use one reserved credit. An absence uses that credit without creating payroll. /operations manages billing, resources, payroll and reports. A breakdown replaces compatible future lesson vehicles where possible and leaves test vehicles for manual review.
 
-See [API contracts](docs/API_CONTRACTS.md) for scheduling and retries. After 012, apply 20261219111739_admissions and 20261219115028_rush, then all six 20261219130001–20261219130006 migrations in order before deploying this release. Verify policy numbers, odometers, service thresholds and dates in Fleet first. Missing compliance records block new bookings.
+See [API contracts](docs/API_CONTRACTS.md) for scheduling and retries. After 012, apply 20261219111739_admissions and 20261219115028_rush, then all six 20261219130001–20261219130006 migrations in order, followed by the [finish migrations](docs/DATABASE.md#finish-migrations) before deploying this release. Verify policy numbers, odometers, service thresholds and dates in Fleet first. Missing compliance records block new bookings.
 
 ## Enquiries, documents and phone signing
 
@@ -36,9 +36,15 @@ In Documents, proofs and photos follow the learner. Choose Signature for each en
 
 ## Pickup, billing and reminders
 
-- Enter a pickup location for a car learner to reserve travel time before new lessons and trials. The default is 15 minutes. Set the database parameter `school.pickup_minutes` to 0–120 minutes to change it. Existing reservations keep their original start. Choose an instructor in the planner to limit results to that person.
-- Admins can set the approved price in rupees and tax in basis points under Operations → Billing → Extra lesson pricing. This overrides the legacy `school.extra_paise` setting. The local demo uses ₹450. Billing offers an extra lesson when no credits are available, a tax rate is configured and no extra invoice is pending. Confirm consent, issue the separate invoice and record receipts. Full settlement grants one credit.
-- Run `node --env-file-if-exists=.env.local --import tsx scripts/reminders.ts` with DATABASE_URL for a read-only check. Schedule the same command with `--send` every five minutes only after setting REMINDER_WEBHOOK and REMINDER_TOKEN on the server. The trusted HTTPS endpoint must accept a bearer token, deduplicate by Idempotency-Key and resolve the recipient profile UUID. JSON contains id, recipient, startsAt and message. Return 2xx only after accepting delivery. Use npm run reminders for a check or npm run reminders -- --send for delivery. Each run handles up to 100 due lessons between 08:00 and 20:00 IST. Failures retry after 5, 10, 20 and 40 minutes. After five failures, inspect notifications.failed_at and correct the provider issue before clearing failed_at, retry_at and attempts for affected unsent rows. Set attempts to zero. Monitor nonzero exits and retry. No messages go out by default.
+- Enter a pickup location for a car learner to reserve travel time before new lessons and trials. Set pickup minutes on the learner intake form to override the 15 minute default. Set the database parameter `school.pickup_minutes` to 0–120 minutes to change it. Existing reservations keep their original start. Choose an instructor in the planner to limit results to that person.
+- Admins can set the approved price in rupees and tax in basis points under Operations → Billing → Extra lesson pricing. This overrides the legacy `school.extra_paise` setting. The local demo uses ₹450. Billing offers an extra lesson when no credits are available, a tax rate is configured and no extra invoice is pending. Confirm consent, issue the separate invoice and record receipts. Full settlement grants one credit. For a completed enrollment the latest RTO attempt must be a failure decided since enrollment. Full payment reopens that enrollment.
+
+### Reminder worker
+
+- **Inspect** — npm run reminders checks the configured database for an existing due, retry-eligible notification. This dry run includes routine work even outside sending hours. It does not generate fleet notices, claim rows, update retries, check provider credentials or contact the provider. An empty result only describes the current queue.
+- **Deliver** — schedule npm run reminders -- --send every five minutes in a configured environment. It generates fleet notices and processes up to 100 notifications per run. Routine delivery runs 08:00 inclusive to 20:00 exclusive IST. Licence messages with relative dates expire at IST midnight. Fleet notices can catch up within 48 hours. Breakdown and vehicle alerts bypass quiet hours for 24 hours. In configured non-demo mode the breakdown API also attempts urgent delivery after responding, independently of the CLI.
+- The worker needs DATABASE_URL. Sending also requires REMINDER_WEBHOOK and REMINDER_TOKEN. The trusted HTTPS receiver must validate bearer credentials, deduplicate by Idempotency-Key, resolve recipient UUID and accept id, recipient, startsAt and message. Return 2xx only after accepting delivery.
+- Retry delays are 5, 10, 20 and 40 minutes. After five failures, investigate notifications.failed_at and the receiver before requeuing still-relevant unsent rows. Clear failed_at and retry_at and reset attempts to zero only for reviewed rows. Monitor nonzero exits.
 
 ## Course catalogue
 
@@ -66,3 +72,9 @@ Run `node scripts/rush-check.cjs` against a disposable local PostgreSQL cluster 
 The API proxy needs the migrated database. On Vercel it uses the platform client IP. On other hosts set FIRSTGEAR_TRUSTED_IP_HEADER only to a header overwritten by your reverse proxy, and block direct origin access. Without a trusted address the fallback groups API calls by bearer credential, with shared budgets for anonymous requests and signing. Use upstream protection for traffic spikes and configure Supabase Auth limits separately.
 
 The reminder worker queues fleet date alerts at 30, 7, 1 and 0 days for staff and admins. Licence and fleet dates use Pune time. Breakdown notices can be delivered outside routine delivery hours. Pending pickups remain eligible for a compliant replacement until the lesson starts. RTO vehicles require manual review.
+
+## Operations walkthrough
+
+Run npm ci and npm run demo with Node 24. Use fictional data only. In Operations, expand **Classes, vehicle records and finance**. Register a room and allocate a learner to a teacher on shift. Record actual minutes after class. In the same panel, upload and check vehicle documents, attribute fines, or manage finance. Owners should configure business identity before issuing a bill. The itemised form issues a course bill, while Billing takes payments and prints the invoice and receipts. Use the owner overview for date filters and CSV or Print / Save as PDF. Create a time-limited summary link in the records panel and keep it private. On the learner licence timeline, open the application checklist to print the helper.
+
+See [handoff](docs/FINISH.md) for test coverage and remaining verification. No additional environment variables are required.

@@ -5,7 +5,7 @@ export type Instructor = {
 }
 export type Vehicle = {
   id: string; registration: string; model: string; vehicleType: Category; dualControl: boolean
-  odometer: number; insurance: string; insuranceExpiresOn: string; documentExpiresOn: string
+  paperLimit?: string; odometer: number; insurance: string; insuranceExpiresOn: string; documentExpiresOn: string
   serviceDueOn: string; serviceDueKm: number
   status: 'available' | 'maintenance' | 'breakdown' | 'inactive'
 }
@@ -36,7 +36,7 @@ export function weekly(instructorId: string, from: string, weekdays: number[], s
 }
 // Check paperwork and service limits for the requested date before treating a vehicle as usable.
 export function compliant(v:Vehicle,date:string) {
-  return !!v.insurance?.trim() && Number.isInteger(v.odometer) && v.odometer>=0 &&
+  return (!v.paperLimit||v.paperLimit>=date) && !!v.insurance?.trim() && Number.isInteger(v.odometer) && v.odometer>=0 &&
     Number.isInteger(v.serviceDueKm) && v.odometer<v.serviceDueKm &&
     [v.insuranceExpiresOn,v.documentExpiresOn,v.serviceDueOn].every(d=>
       !!d && d>=date && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d)

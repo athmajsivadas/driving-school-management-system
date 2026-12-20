@@ -20,7 +20,7 @@ export function sender(token: string, refresh: () => void): Send {
     const json = await response.json();
     if (!response.ok || !("data" in json))
       throw Error(json.error?.message ?? "Unable to save. Retry.");
-    refresh();
+    if(action!=="vehicleImpact")refresh();
     return json.data;
   };
 }

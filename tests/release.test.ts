@@ -10,6 +10,8 @@ test("release rejects missing core, rolls back conflicts and isolates reminders 
     ["scripts/release-db.mjs", "sql"],
     { encoding: "utf8" },
   );
+  const last = readdirSync("supabase/migrations").sort().at(-1)!.replace(/\.sql$/, "");
+  assert.ok(sql.includes("Verified FirstGear through " + last + "."));
   const db = new PGlite();
   try {
     await assert.rejects(db.exec(sql), /001-004 required/);
@@ -53,6 +55,10 @@ test("release rejects missing core, rolls back conflicts and isolates reminders 
     await db.exec(`insert into profiles values ('${id}','Test','staff'),('${other}','Other','staff');
  insert into notifications(recipient_id,event_key,due_at,message) values ('${id}','a',now(),'Current'),('${id}','b',now()+interval '1 day','Future'),('${other}','a',now(),'Private');`);
     await db.exec(sql);
+    const verify = sql.slice(sql.lastIndexOf("do $check$"));
+    await db.exec("begin; alter table firstgear_private.invites rename to missing_invites");
+    await assert.rejects(db.exec(verify), /Missing release step/);
+    await db.exec("rollback");
     await db.exec("set role anon");
     await assert.rejects(
       db.query("select firstgear_notices()"),
