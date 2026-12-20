@@ -7,7 +7,7 @@ export const config = { matcher: "/api/:path*" };
 // Next.js runs this check before matched API routes. A failed limit check stops the request here.
 export async function proxy(req:Request){
  if(demo) return NextResponse.next();
- const fail=(status:number,message:string)=>NextResponse.json({error:{message}},
+ const fail=(status:number,message:string)=>NextResponse.json({error:{code:status===429?"RATE_LIMIT":"UNAVAILABLE",message}},
    {status,headers:{"Cache-Control":"no-store","Retry-After":"60"}});
  try{
    const localRpc = process.env.NODE_ENV === "development" &&

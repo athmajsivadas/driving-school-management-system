@@ -46,7 +46,7 @@ export function Desk({
           body: multipart ? payload : JSON.stringify(payload),
         });
         const result = await res.json();
-        if (!res.ok) throw Error(result.error);
+        if (!res.ok) throw Error(result.error.message);
         return result;
       };
       const result = await post(body);

@@ -13,15 +13,12 @@ export default function Shared() {
         className="border rounded p-2 print:hidden"
         onClick={async () => {
           try {
-            set(
-              await (
-                await fetch("/api/shared", {
-                  method: "POST",
-                  body: location.hash.slice(1),
-                  cache: "no-store",
-                })
-              ).json(),
-            );
+            const response = await fetch("/api/shared", {
+              method: "POST",
+              body: location.hash.slice(1),
+              cache: "no-store",
+            });
+            set(response.ok ? await response.json() : null);
           } catch {
             set(null);
           }

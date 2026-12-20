@@ -3,7 +3,7 @@ import { demo, demoId, transaction } from "@/lib/db";
 import { createClient } from "@supabase/supabase-js";
 export async function GET(req: Request) {
   const fail = (status: number, message: string) =>
-    Response.json({ error: { message } }, { status });
+    Response.json({ error: { code: status === 401 ? "AUTH" : status === 403 ? "FORBIDDEN" : "UNAVAILABLE", message } }, { status });
   const ok = (data: unknown) =>
     Response.json(
       { data },

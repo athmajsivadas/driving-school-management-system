@@ -548,6 +548,11 @@ test("HTTP desk rejects forged role and unrelated account, public snapshot requi
       ).status,
       401,
     );
+    for (const body of ["{}", '{"action":"unknown"}', "null"]) {
+      const invalid = await deskRequest(req(body), async () => other, tx);
+      assert.equal(invalid.status, 400);
+      assert.equal((await invalid.json()).error.code, "INVALID_ACTION");
+    }
     const share = await deskRequest(
       req(
         JSON.stringify({
@@ -564,6 +569,10 @@ test("HTTP desk rejects forged role and unrelated account, public snapshot requi
     assert.equal((await sharedRequest(req(other), tx)).status, 404);
     assert.equal((await sharedRequest(req("0".repeat(64)), tx)).status, 404);
     assert.equal((await sharedRequest(req(token), tx)).status, 200);
+    const forged = await (await sharedRequest(req(other), tx)).json();
+    assert.equal(forged.error.code, "NOT_FOUND");
+    await db.exec("update firstgear_private.shares set revoked=now()");
+    assert.deepEqual(await (await sharedRequest(req(token), tx)).json(), forged);
   } finally {
     await db.close();
   }
