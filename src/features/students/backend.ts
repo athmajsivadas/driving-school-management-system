@@ -37,7 +37,7 @@ export const handle = routes({
     try {
       if (op === "invite") {
         const enrollmentId = (body as {enrollmentId:string}).enrollmentId;
-        const invitation = demo ? await transaction(q => simulateInvite(q, actor, enrollmentId)) : await inviteLearner(transaction,actor,enrollmentId,sendSetup,true);
+        const invitation = demo ? await transaction(q => simulateInvite(q, actor, enrollmentId)) : await inviteLearner(transaction,actor,enrollmentId,sendSetup,true,request_key_in!);
         return {data:{invitation},error:null};
       }
       const data = await transaction(async (q) => {
@@ -64,7 +64,7 @@ export const handle = routes({
       });
       if(op==="enroll"){
         // A delivery outage must not make a committed enrollment look unsuccessful.
-        data.invitation=demo?"demo":await inviteLearner(transaction,actor,data.enrollmentId,sendSetup).catch(()=>"pending");
+        data.invitation=demo?"demo":await inviteLearner(transaction,actor,data.enrollmentId,sendSetup,false,request_key_in!).catch(()=>"pending");
       }
       return { data, error: null };
     } catch (e) {

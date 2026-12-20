@@ -129,6 +129,7 @@ const errors: Record<string, [number, string]> = {
     409,
     "This document is already on file. Refresh the learner record.",
   ],
+  INVITE_COOLDOWN: [429,"Wait 60 seconds before requesting another setup email."],
   EMAIL_REQUIRED: [422,"Add the learner’s email to the enquiry before enrollment."],
   DELIVERY: [503,"Email could not be sent. Check mail settings or retry later."],
   AUTH: [401, "Sign in to continue."],
