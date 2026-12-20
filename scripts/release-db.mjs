@@ -61,6 +61,7 @@ begin
  end if;
 end $check$;`;
 
+const verified = "Verified FirstGear through " + steps.at(-1)[0] + ".";
 const verify = `
 do $check$
 declare t text; f text;
@@ -107,6 +108,9 @@ begin
    raise exception 'Review migrations incomplete';
  end if;
  perform booking_id from vehicle_usage limit 0;
+ ${steps.map(([name, marker]) =>
+    `if ${marker} is null then raise exception 'Missing release step ${name}'; end if;`
+  ).join("\n ")}
 end $check$;`;
 
 const changes = steps
@@ -131,7 +135,7 @@ if (mode === "sql") {
   process.stdout.write(
     "begin;\n" +
       sql +
-      "\ncommit;\nselect 'FirstGear review migrations verified' as result;\n",
+      `\ncommit;\nselect '${verified}' as result;\n`,
   );
 } else if (mode === "apply" || mode === "check") {
   const db = new Client({
@@ -147,7 +151,7 @@ if (mode === "sql") {
     await db.query("begin");
     await db.query(mode === "apply" ? sql : preflight + verify);
     await db.query("commit");
-    console.log("Verified FirstGear through 20261219130006_replay.");
+    console.log(verified);
   } catch (error) {
     await db.query("rollback").catch(() => {});
     console.error(
