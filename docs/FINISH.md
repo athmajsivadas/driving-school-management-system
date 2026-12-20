@@ -42,7 +42,7 @@ The initial finding describes the missing part on the base branch. DONE means im
 
 ## Rollout and defaults
 
-Read [the migration order and existing-project procedure](DATABASE.md#finish-migrations), [chosen business defaults](BUSINESS_RULES.md#finish-defaults) and [desk contract](API_CONTRACTS.md#finish-workflows). No new environment variables. Validate the four earlier NOT VALID state and kind checks after inspecting historical data. Rehearse restoration before applying anything to an existing project.
+Read [the migration order and existing-project procedure](DATABASE.md#finish-migrations), [chosen business defaults](BUSINESS_RULES.md#finish-defaults) and [desk contract](API_CONTRACTS.md#finish-workflows). See .env.example and DATABASE.md for learner setup and delivery settings. Validate the four earlier NOT VALID state and kind checks after inspecting historical data. Rehearse restoration before applying anything to an existing project.
 
 ## Limits
 
