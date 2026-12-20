@@ -2,6 +2,7 @@
 import { JSDOM } from "jsdom";
 import assert from "node:assert/strict";
 import React from "react";
+const UploadForm = globalThis.FormData;
 const win = new JSDOM("<html><body></body></html>", { url: "http://localhost" })
   .window;
 for (const key of [
@@ -133,7 +134,7 @@ assert.equal(screen.getByText("Save signed enrollment").disabled, false);
 assert.equal(screen.queryByText("Continue enrollment"), null);
 cleanup();
 const upload = async (studentId, enrollmentId) => {
-  const form = new Map();
+  const form = new UploadForm();
   form.set("studentId", studentId);
   form.set("enrollmentId", enrollmentId);
   form.set("kind", "Signature");
@@ -144,12 +145,11 @@ const upload = async (studentId, enrollmentId) => {
       type: "image/png",
     }),
   );
-  return handle({
-    url: "https://example.invalid/api/documents",
+  return handle(new Request("https://example.invalid/api/documents", {
     method: "POST",
-    headers: new Headers({ "Idempotency-Key": crypto.randomUUID() }),
-    formData: async () => form,
-  });
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+    body: form,
+  }));
 };
 assert.equal(
   (await upload(crypto.randomUUID(), receipt.enrollmentId)).status,
