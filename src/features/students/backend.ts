@@ -2,7 +2,7 @@ import { verifiedSession } from "../bookings/http";
 import { saveDocument, readDocument } from "../enrollment/private-files";
 import { billingSummary } from "./billing";
 import { demo, demoId, transaction } from "../../lib/db";
-import { enrolledContact, inviteLearner, sendSetup } from "../enrollment/accounts";
+import { simulateInvite, enrolledContact, inviteLearner, sendSetup } from "../enrollment/accounts";
 import { routes } from "./api.server";
 
 // Resolve the account for this request. Development demo mode uses the fictional school administrator.
@@ -37,7 +37,7 @@ export const handle = routes({
     try {
       if (op === "invite") {
         const enrollmentId = (body as {enrollmentId:string}).enrollmentId;
-        const invitation = demo ? "demo" : await inviteLearner(transaction,actor,enrollmentId,sendSetup,true);
+        const invitation = demo ? await transaction(q => simulateInvite(q, actor, enrollmentId)) : await inviteLearner(transaction,actor,enrollmentId,sendSetup,true);
         return {data:{invitation},error:null};
       }
       const data = await transaction(async (q) => {

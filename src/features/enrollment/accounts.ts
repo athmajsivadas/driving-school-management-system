@@ -6,7 +6,7 @@ export type InviteResult = "sent" | "linked" | "conflict" | "pending" | "demo";
 type Send = (email: string, nonce: string | null) => Promise<void>;
 
 // The contact comes from the enrolled record, never from an invitation request.
-export async function enrolledContact(
+async function lookupEnrollment(
   q: Query,
   actor: string,
   enrollment: string,
@@ -20,6 +20,16 @@ export async function enrolledContact(
   );
   if (!rows.length) throw Error("DENIED");
   const row = rows[0];
+  return row;
+}
+
+export async function simulateInvite(q: Query, actor: string, enrollment: string) {
+  await lookupEnrollment(q, actor, enrollment);
+  return "demo" as const;
+}
+
+export async function enrolledContact(q: Query, actor: string, enrollment: string) {
+  const row = await lookupEnrollment(q, actor, enrollment);
   if (!row.profile_id && !z.string().email().safeParse(row.email).success)
     throw Error("EMAIL_REQUIRED");
   return row;
